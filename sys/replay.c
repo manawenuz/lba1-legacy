@@ -13,9 +13,11 @@
  * byte from the keyboard (xtcode) and each word for the BIOS's buffer
  * (biosword) with the number of the pump it came in, and played back
  * from such a record instead of the system's, as fast as the machine
- * goes. Each screen shown can be summed, a CRC-32 of its video memory,
- * DAC and mode, and one written as a BMP, to compare two runs, or two
- * builds, frame by frame.
+ * goes. The record holds the keys as the system gave them, F4 that
+ * syskeys.c keeps from the game while Alt is down among them, and its
+ * replay keeps that F4 out as the run did. Each screen shown can be
+ * summed, a CRC-32 of its video memory, DAC and mode, and one written as
+ * a BMP, to compare two runs, or two builds, frame by frame.
  *
  * A record is text, a line per input: the pump in decimal, then k and
  * the byte or b and the word, in hex, each written as it comes, as are
@@ -155,7 +157,8 @@ playing(void)
 }
 
 /*
- * A byte from the keyboard to the game.
+ * A byte from the keyboard to the game but for F4's that altf4 keeps
+ * out.
  *
  * FEATURE: LbaWin's F12, whose release switches the screen between the
  * whole display and a window and writes LbaWinFullScreen at once
@@ -175,10 +178,14 @@ keyboard(int c)
 	if (c == F12up && !ext)
 		WriteFullScreen();
 	ext = c == Extended;
-	xtcode(c);
+	if (!altf4(c))
+		xtcode(c);
 }
 
-/* A byte from the keyboard: the system's, unless playing a record. */
+/*
+ * A byte from the keyboard: the system's, unless playing a record,
+ * recorded, then given to the game but for F4's that altf4 keeps out.
+ */
 void
 keyin(int c)
 {
@@ -196,7 +203,8 @@ wordin(int w)
 		return;
 	if (rec != NULL)
 		fprintf(rec, "%" PRIu64 " b %x\n", pumps(), (unsigned)w);
-	biosword(w);
+	if (!altf4word(w))
+		biosword(w);
 }
 
 /* The inputs played at this pump, and at the record's end, the run's. */
@@ -209,7 +217,8 @@ replay(uint64_t pump)
 			keyboard((int)dueval);
 			break;
 		case 'b':
-			biosword((int)dueval);
+			if (!altf4word((int)dueval))
+				biosword((int)dueval);
 			break;
 		default:
 			endrun();
