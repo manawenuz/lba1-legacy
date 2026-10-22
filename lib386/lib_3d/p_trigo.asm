@@ -251,7 +251,16 @@ RotList		proc	near
 
 		mov	[compteur], cx
 
+		; FIXED: LBA.EXE turns 65536 points for a count of 0, past the
+		; 500 of List_Anim_Point. A count of 0 returns at once. Taken
+		; from DotEmu's Android 1.06.
+ifdef	FIXES
+		test	cx, cx
+		jnz	short start
+		ret
+else
 		jmp	short start
+endif
 
 rl0:		mov	esi, [Save1]
 		add	edi, 6
@@ -315,7 +324,16 @@ TransRotList	proc	near
 
 		mov	[compteur], cx
 
+		; FIXED: LBA.EXE turns 65536 points for a count of 0, past the
+		; 500 of List_Anim_Point. A count of 0 returns at once. Taken
+		; from DotEmu's Android 1.06.
+ifdef	FIXES
+		test	cx, cx
+		jnz	short start
+		ret
+else
 		jmp	short start
+endif
 
 rl0:		mov	esi, [Save1]
 		add	edi, 6
@@ -1345,7 +1363,14 @@ SetFollowCamera	proc	uses esi edi ebx ebp,\
 		push	cambeta
 		push	camalpha
 		call	SetAngleCamera
+		; FIXED: LBA.EXE takes back the call's arguments with a 16-bit
+		; add to SP, which leaves ESP 64 KB short near a 64 KB boundary.
+		; Take them back in 32 bits. Taken from the floppy release.
+ifdef	FIXES
+		add	esp,12
+else
 		add	sp,12
+endif
 
 		mov	eax, [CameraXr]
 		mov	ebx, [CameraYr]

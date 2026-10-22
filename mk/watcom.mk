@@ -35,7 +35,7 @@ DOSASFLAGS=-c -q -X -Cx -Zg -W0 -Sa -DNoLanguage=SYSCALL -Djumps= $(DOSFIXES:%=-
 DOSGAME=$(addprefix sources/,\
 	version perso object global flipbox diskfunc grille_a fiche extra\
 	incrust grille func cpymask balance message ambiance fire gamemenu\
-	geretrak gerelife holomap adfli_a playfla mcga)
+	geretrak gerelife holomap adfli_a playfla mcga $(if $(DOSFIXES),gridfix textfix))
 DOSSYS=$(addprefix lib386/lib_sys/,\
 	files malloc loadmall loadsave def_file system timer_a timer buffer_a\
 	divers keyb keyboard expand hq_ress hqr dllload adeline hq_mem hq_r_m\
@@ -237,11 +237,13 @@ $(DOSDLL:%=$(O)/%.elf): $(O)/%.elf: $(O)/%.sym tools/le2elf.py
 
 ifneq ($(DOSFIXES),)
 # test, with the fixes: the build's sums, the oracles that need its image
-# alone (mk/oracle.mk) and its run to No CD.
+# alone (mk/oracle.mk) and its run to No CD. asmoracle's second run is
+# the inputs where LBA.EXE faults.
 test: all oracles
 	diff dos/$(CC)$(if $(FIXES),-fixes).sums $(O)/lba0.sums
 	$(ORACLE)/oracle $(O)/lba0.elf $(O)/lba0.sym
 	$(ORACLE)/asmoracle $(O)/lba0.elf $(O)/lba0.sym
+	$(ORACLE)/asmoracle $(O)/lba0.elf $(O)/lba0.sym fixes
 	dos/nodata -g $(DOS4GW) -x $(PROGRAM)
 
 # check, with the fixes: lint and test, then asmoracle on the game's
