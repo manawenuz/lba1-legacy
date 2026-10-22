@@ -139,6 +139,7 @@ void	VolumeMidi(int16_t);
 
 /* the rest of the program's, for sys/midi.c */
 char	PathConfigFile[] = "LBA.CFG";
+Synth	awe32;
 
 FORMAT(1) static void
 fail(char *fmt, ...)
@@ -173,6 +174,14 @@ rnd(void)
 	return seed >> 8;
 }
 
+unsigned char*
+Def_ReadString(unsigned char *path, unsigned char *key)
+{
+	USED(path);
+	USED(key);
+	return NULL;
+}
+
 int32_t
 Def_ReadValue2(unsigned char *path, unsigned char *key, int32_t *v)
 {
@@ -197,6 +206,21 @@ Load(char *name, void *buf)
 	return nfile;
 }
 
+int
+readpath(char *name, char *path, int n)
+{
+	USED(name);
+	USED(path);
+	USED(n);
+	return -1;
+}
+
+int
+watcomstricmp(const char *a, const char *b)
+{
+	return strcmp(a, b);
+}
+
 uint32_t
 memleft(void *v)
 {
@@ -212,11 +236,50 @@ sdlmidi(int16_t *b, int n, int hz)
 }
 
 void
+sdlmidigain(float g)
+{
+	USED(g);
+}
+
+void
 summedmidi(uint64_t at, int16_t *b, int n)
 {
 	USED(at);
 	USED(b);
 	USED(n);
+}
+
+void
+emu8kreset(uint16_t *rom, void (*out)(int32_t*, int))
+{
+	USED(rom);
+	USED(out);
+}
+
+void
+emu8kout(uint32_t port, uint32_t v)
+{
+	USED(port);
+	USED(v);
+}
+
+uint32_t
+emu8kin(uint32_t port)
+{
+	USED(port);
+	return 0;
+}
+
+void
+emu8krun(uint64_t t)
+{
+	USED(t);
+}
+
+uint64_t
+emu8kmade(void)
+{
+	return 0;
 }
 
 /* the chip: its voices keyed on counted, the rest let go */

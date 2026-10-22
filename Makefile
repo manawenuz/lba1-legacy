@@ -82,7 +82,7 @@ DATE=1994-10-14T10:43:15Z
 unexport OS ARCH CC FIXES SANITIZE
 
 .DELETE_ON_ERROR:
-.PHONY: usage fetch sdl all dist test check oracles asan oraclecheck lint defs clean
+.PHONY: usage fetch sdl all dist test check oracles asan oraclecheck lint defs tables clean
 
 # usage lists the goals.
 usage::
@@ -109,6 +109,7 @@ usage::
 	@echo "  oraclecheck  run the oracles on the game's files"
 	@echo "  lint         check the tree's rules a program can"
 	@echo "  defs         make the game's .def files again (tools/defs)"
+	@echo "  tables       make the EMU8000's tables again (tools/emu8ktab.py)"
 	@echo '  clean        remove build/ and dist/'
 
 # The game's lists of objects, in their link order, which mk/port.mk
@@ -224,6 +225,13 @@ lint:
 # it defines (tools/defs, tools/mkdefs.py), into build/defs first.
 defs:
 	tools/defs -o build/defs $(DEFS)
+
+# tables makes sys/emu8ktab.c again with tools/emu8ktab.py and, where it
+# changed, puts the new one in its place and stops make with an error.
+tables:
+	mkdir -p build && python3 -I tools/emu8ktab.py >build/emu8ktab.c
+	cmp -s build/emu8ktab.c sys/emu8ktab.c ||\
+		{ cp build/emu8ktab.c sys/emu8ktab.c && echo sys/emu8ktab.c changed && exit 1; }
 
 # clean removes what make built.
 clean:

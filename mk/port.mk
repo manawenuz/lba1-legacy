@@ -78,8 +78,13 @@ DLL_windows=$(O)/SDL3.dll
 # Nuked OPL3 (sys/nuked) builds as published, its warnings off. ARRAYS
 # hold sys/lba.cfg's text, the program's own, made into C at the build.
 PORT=\
+	sys/awe.o\
+	sys/awedata.o\
 	sys/cd.o\
 	sys/compat.o\
+	sys/emu8k.o\
+	sys/emu8kfx.o\
+	sys/emu8ktab.o\
 	sys/files.o\
 	sys/keyb.o\
 	sys/mem.o\
@@ -111,6 +116,7 @@ NEWOFILES=$(addprefix $(O)/,$(NEW) $(TESTS:%=test/%.o))
 
 # TESTS lists the unit tests.
 TESTS=\
+	emu8ktest\
 	cfgtest\
 	filestest\
 	clocktest\
@@ -118,6 +124,13 @@ TESTS=\
 	miditest\
 
 # The unit tests' objects, each list the test's own first.
+
+# emu8ktest: the EMU8000 against its documents (test/emu8ktest.c).
+EMU8KTEST=\
+	test/emu8ktest.o\
+	sys/emu8k.o\
+	sys/emu8kfx.o\
+	sys/emu8ktab.o\
 
 # cfgtest: lba.cfg's reading and writing, through the port's files.
 CFGTEST=\
@@ -214,6 +227,9 @@ dist: $(D)/lba$(EXE) $(ARCHIVE)
 
 # The console programs: the unit tests.
 LINK=$(COMPILE) $(LD) -o $@ $^
+
+$(O)/emu8ktest$(EXE): $(addprefix $(O)/,$(EMU8KTEST)) $(MANIFEST)
+	$(LINK) -lm
 
 $(O)/cfgtest$(EXE): $(addprefix $(O)/,$(CFGTEST)) $(MANIFEST)
 	$(LINK)

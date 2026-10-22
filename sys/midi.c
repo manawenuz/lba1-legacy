@@ -9,9 +9,10 @@
 
 /*
  * The music, as lib386/lib_midi/midi.c played it through AIL/32: the
- * XMIDI driver of the OPL3, A32SP2FM.DLL's synthesizer (yamaha.c) under
- * its sequencer (xmidi.c), under the game's calls (PlayMidi and its
- * kin), the timbres it asks for from the Global Timbre Library,
+ * XMIDI driver lba.cfg's MidiDriver names, A32GFX.DLL's for the Sound
+ * Blaster AWE32 (awe.c), any other A32SP2FM.DLL's for the OPL3
+ * (yamaha.c), its sequencer (xmidi.c) under the game's calls (PlayMidi
+ * and its kin), the timbres it asks for from the Global Timbre Library,
  * "SAMPLE." and the driver's suffix, loaded whole. AIL/32 served the
  * driver from the timer it set to the driver's 120 Hz, a PIT divisor of
  * 9943. Here the clock serves it as it passes each of those periods
@@ -20,9 +21,15 @@
  * The OPL3 is Nuked OPL3 at its 49716 Hz, given the registers the
  * driver writes, and its ports are modelled for the driver's detection
  * alone (oplio.c): the timers' flags in its status, the card's mixer.
- * The chip's samples go to their own stream, a timer period's at a
- * time, at the mixer's MIDI and master volumes. The driver's memory is
- * the C library's, as midi.c's was, not the game's.
+ * The AWE32's EMU8000 is emu8k.c at its 44100 Hz, from the sound ROM in
+ * awe32.raw, driven through its ports on a time of its own: what it
+ * makes while the driver sets it up stays out of the music, the clock's
+ * first sample following it, and the driver's calls land at its time. The
+ * chip's samples go to their own stream, a timer period's at a time, at
+ * the mixer's MIDI and master volumes: the OPL3's applied to the
+ * stream, the AWE32's to its 32-bit sum before it is cut to 16 bits.
+ * The driver's memory is the C library's, as midi.c's was, not the
+ * game's.
  */
 
 enum
@@ -30,7 +37,9 @@ enum
 	Pitdivisor = 9943,
 	Pithz = 1193182,
 	Oplhz = 49716,
+	Awehz = 44100,
 	Nbuf = 4096,	/* frames handed on at most at once */
+	Romwords = 0x80000,
 	Leasttimbre = 14,	/* the bytes of a timbre of two operators */
 	Mosttimbre = 25,	/* those of one of four */
 	Maxtimbs = 3584 / Mosttimbre,	/* a tune's timbres at most, which the OPL3's cache holds at once */
@@ -43,15 +52,27 @@ int32_t	MaxVolume = 100;
 
 static Synth *synth;
 static Drvrdesc *desc;
+static int awe;		/* 1: the AWE32's driver, 0: the OPL3's */
+static uint32_t iobase;
 static opl3_chip opl;
+static uint16_t *rom;
 static uint8_t *gtl;
 static uint8_t *state;
 static uint8_t *cache;
 static int32_t hseq = -1;
+static int heard;		/* the chip's samples handed on */
 static uint64_t ticks;		/* served */
 static uint64_t samples;	/* handed on */
+static uint64_t before;	/* the EMU8000's, made before the clock's first */
 static int16_t buf[2*Nbuf];
 static int nbuf;
+static uint32_t awegain = 65536;	/* the mixer's on the AWE32, Q16 */
+
+/* 10^((k-31)/10), Q16: an SB16 mixer register's step k of 2 dB (sound.c's gain, in integers) */
+static uint32_t mixgain[32] = {
+	52, 66, 83, 104, 131, 165, 207, 261, 328, 414, 521, 655, 825, 1039, 1308, 1646,
+	2072, 2609, 3285, 4135, 5206, 6554, 8250, 10387, 13076, 16462, 20724, 26090, 32846, 41350, 52057, 65536,
+};
 
 /* The frames made since last handed on, to the stream and the record. */
 static void
@@ -60,9 +81,56 @@ handon(void)
 	if (nbuf == 0)
 		return;
 	samples += nbuf;
-	sdlmidi(buf, nbuf, Oplhz);
+	sdlmidi(buf, nbuf, awe ? Awehz : Oplhz);
 	summedmidi(samples, buf, nbuf);
 	nbuf = 0;
+}
+
+/* A sample of 32 bits scaled by g (Q16) and cut to 16. */
+static int16_t
+scale(int32_t v, uint32_t g)
+{
+	int64_t x;
+
+	x = (int64_t)v * g;
+	x = x >= 0 ? x >> 16 : -((-x - 1) >> 16) - 1;
+	return x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+}
+
+/*
+ * The EMU8000's frames, kept to be handed on once they are heard: at
+ * the mixer's gain, then cut to 16 bits.
+ */
+static void
+aweframes(int32_t *o, int n)
+{
+	int i;
+
+	if (!heard)
+		return;
+	for (i = 0; i < n; i++) {
+		buf[2*nbuf] = scale(o[2*i], awegain);
+		buf[2*nbuf+1] = scale(o[2*i+1], awegain);
+		if (++nbuf == Nbuf)
+			handon();
+	}
+}
+
+/*
+ * midimix: the mixer's MIDI and master registers and their gain: the
+ * OPL3's stream at the gain, the AWE32's samples, the chip's 32 bits,
+ * scaled by the registers' steps before they are cut to 16, as the
+ * card's mixer took them before its codec.
+ */
+void
+midimix(int32_t midi, int32_t master, float g)
+{
+	if (!awe) {
+		sdlmidigain(g);
+		return;
+	}
+	awegain = (uint32_t)((uint64_t)mixgain[(midi & 0xff) >> 3] * mixgain[(master & 0xff) >> 3] >> 16);
+	sdlmidigain(1);
 }
 
 /* oplwrite: a register of the chip written, array 1 above 0xff. */
@@ -84,6 +152,69 @@ uint32_t
 oplin(uint32_t port)
 {
 	return oplportin(port);
+}
+
+/* aweout: a word to a port of the card, the EMU8000's from the base. */
+void
+aweout(uint32_t port, uint32_t val)
+{
+	emu8kout((port - iobase) & 0xffff, val);
+}
+
+/* awein: a word from a port of the card. */
+uint32_t
+awein(uint32_t port)
+{
+	return emu8kin((port - iobase) & 0xffff);
+}
+
+/*
+ * The AWE32's sound ROM, awe32.raw in the preferences or the game's
+ * directory: 1 MB of little-endian words, "1MGM" at the third. A dump
+ * one word late (AWE-DUMP's, 0x1234 first, the last word lost) is put
+ * back as 86Box puts it. NULL if there is none.
+ */
+static uint16_t*
+loadrom(void)
+{
+	char path[1024];
+	uint8_t *b;
+	uint16_t *r;
+	size_t n;
+	uint32_t i;
+	FILE *f;
+
+	if (readpath("awe32.raw", path, sizeof path) < 0)
+		return NULL;
+	f = fopen(path, "rb");
+	if (f == NULL)
+		return NULL;
+	b = malloc(2*Romwords + 1);
+	r = malloc(2*Romwords);
+	n = 0;
+	if (b != NULL && r != NULL)
+		n = fread(b, 1, 2*Romwords + 1, f);
+	fclose(f);
+	if (n != 2*Romwords) {
+		fprintf(stderr, "lba: %s: %lu bytes, an AWE32 sound ROM's %lu\n", path,
+			(unsigned long)n, (unsigned long)(2*Romwords));
+		free(b);
+		free(r);
+		return NULL;
+	}
+	for (i = 0; i < Romwords; i++)
+		r[i] = b[2*i] | b[2*i+1]<<8;
+	free(b);
+	if (r[3] == 0x314d && r[4] == 0x474d) {
+		memmove(r, r+1, 2*(Romwords-1));
+		r[Romwords-1] = 0;
+	}
+	if (r[2] != 0x314d || r[3] != 0x474d) {
+		fprintf(stderr, "lba: %s: its words are no AWE32 sound ROM's, 1MGM missing\n", path);
+		free(r);
+		return NULL;
+	}
+	return r;
 }
 
 static uint32_t
@@ -246,19 +377,22 @@ goodtune(uint8_t *p, uint32_t n)
 
 /*
  * midiinit is midi.c's InitMidiDLL and InitMidi, AIL/32's calls as they
- * made them: the driver set up for its card at MidiBase (MidiIRQ and
- * MidiDMA read by name, kept in the descriptor), looked for and set up,
- * its timbre cache given it if it wants one, its state made, the GTL
- * loaded: 1, or 0 with the reason said.
+ * made them: the driver lba.cfg names, its card at MidiBase (MidiIRQ
+ * and MidiDMA read by name, kept in the descriptor), looked for and set
+ * up, its timbre cache given it if it wants one, its state made, the
+ * GTL loaded: 1, or 0 with the reason said.
  */
 int
 midiinit(void)
 {
 	char gtlname[16];
+	unsigned char *p;
 	int32_t base, irq, dma;
 	uint32_t n;
 
-	synth = &opl3;
+	p = Def_ReadString((unsigned char*)PathConfigFile, (unsigned char*)"MidiDriver");
+	awe = p != NULL && watcomstricmp((char*)p, "A32GFX.DLL") == 0;
+	synth = awe ? &awe32 : &opl3;
 	desc = synth->desc;
 	/*
 	 * FIXED: LBA.EXE writes MidiIRQ and MidiDMA after MidiBase, through
@@ -280,8 +414,18 @@ midiinit(void)
 		desc->dma = dma;
 		desc->drq = dma;
 	}
-	OPL3_Reset(&opl, Oplhz);
-	oplioreset(desc->io);
+	iobase = desc->io;
+	if (awe) {
+		rom = loadrom();
+		if (rom == NULL) {
+			fprintf(stderr, "lba: no music: no AWE32 sound ROM (awe32.raw) in the preferences or the game\n");
+			return 0;
+		}
+		emu8kreset(rom, aweframes);
+	} else {
+		OPL3_Reset(&opl, Oplhz);
+		oplioreset(iobase);
+	}
 	if (!synth->detect(desc->io, desc->irq, desc->dma, desc->drq)) {
 		fprintf(stderr, "lba: no music: Sound Hardware not found\n");
 		return 0;
@@ -315,15 +459,19 @@ midiinit(void)
 		fprintf(stderr, "lba: no music: %s is damaged\n", gtlname);
 		return 0;
 	}
+	if (awe)
+		before = emu8kmade();
+	heard = 1;
 	return 1;
 }
 
-/* ClearMidi is midi.c's: AIL/32 shut down, the driver signed off. */
+/* ClearMidi is midi.c's: AIL/32 shut down, the driver signed off, out of the music. */
 void
 ClearMidi(void)
 {
 	if (!Midi_Driver_Enable)
 		return;
+	heard = 0;
 	shutdowndriver("");
 	hseq = -1;
 }
@@ -430,6 +578,11 @@ render(uint64_t t)
 {
 	uint64_t s;
 
+	if (awe) {
+		emu8krun(before + samplesat(t, Awehz));
+		handon();
+		return;
+	}
 	s = samplesat(t, Oplhz);
 	while (samples + nbuf < s) {
 		OPL3_Generate(&opl, buf + 2*nbuf);

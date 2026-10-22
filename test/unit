@@ -9,10 +9,11 @@
 # table below runs from the tree's root with its arguments, DIR among
 # them standing for dir/run/NAME, made empty first, and GAME for
 # dir/run/NAME.game, a game's directory holding test/nodata.cfg as its
-# LBA.CFG: the clock's retraces and ticks (clocktest), lba.cfg read and
-# written through the port's files (cfgtest), the preferences' files and
-# their writer (filestest), a CD's image read on images of the test's
-# own (cdimagetest) and the XMIDI's bank and tunes, whole and damaged
+# LBA.CFG: the EMU8000 against its documents (emu8ktest), the clock's
+# retraces and ticks (clocktest), lba.cfg read and written through the
+# port's files (cfgtest), the preferences' files and their writer
+# (filestest), a CD's image read on images of the test's own
+# (cdimagetest) and the XMIDI's bank and tunes, whole and damaged
 # (miditest). A Windows build's tests (NAME.exe) run natively under Git
 # Bash or MSYS2, and on Linux under tools/winerun, which starts this
 # script again in its Wine prefix on the project's Xephyr. The paths
@@ -26,6 +27,7 @@ REPO=$(cd -- "$TEST/.." && pwd)
 
 # a test a line, its name and its arguments
 tests=(
+	'emu8ktest'
 	'clocktest'
 	'cfgtest DIR GAME'
 	'filestest DIR'

@@ -8,6 +8,7 @@
 #	asmoracle	a DOS build's assembly against its translations into C
 #	asmoracle-asan	the same under AddressSanitizer
 #	fmoracle	the CD's OPL3 driver against sys/xmidi.c and sys/yamaha.c
+#	aweoracle	the CD's AWE32 driver against sys/xmidi.c and sys/awe.c
 #	waveoracle	the samples' drivers against sys/wave.c
 #
 # The others give a module of a DOS build a model of the PC's hardware
@@ -42,6 +43,18 @@ FMSRC=\
 	sys/xmidi.c\
 	sys/yamaha.c\
 	sys/oplio.c\
+	lib386/lib_sys/expand.c\
+
+AWESRC=\
+	tools/oracle/aweoracle.c\
+	tools/oracle/dll.c\
+	tools/oracle/suite.c\
+	sys/xmidi.c\
+	sys/awe.c\
+	sys/awedata.c\
+	sys/emu8k.c\
+	sys/emu8kfx.c\
+	sys/emu8ktab.c\
 	lib386/lib_sys/expand.c\
 
 WAVESRC=\
@@ -169,7 +182,7 @@ ASMSRC=\
 ORACLEHDR=$(wildcard sources/*.h sources/*.def sys/*.h sys/nuked/*.h lib386/*/*.h tools/oracle/*.h)
 
 # oracles builds the oracles.
-oracles: $(ORACLE)/oracle $(ORACLE)/fmoracle $(ORACLE)/waveoracle\
+oracles: $(ORACLE)/oracle $(ORACLE)/fmoracle $(ORACLE)/aweoracle $(ORACLE)/waveoracle\
 	$(ORACLE)/cdoracle $(ORACLE)/keyoracle $(ORACLE)/timeoracle $(ORACLE)/vgaoracle\
 	$(ORACLE)/fileoracle $(ORACLE)/mixoracle $(ORACLE)/memoracle $(ORACLE)/ailoracle\
 	$(ORACLE)/asmoracle
@@ -184,6 +197,10 @@ $(ORACLE)/oracle: $(ORACLESRC) $(ORACLEHDR)
 $(ORACLE)/fmoracle: $(FMSRC) $(ORACLEHDR)
 	@mkdir -p $(@D)
 	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(FMSRC)
+
+$(ORACLE)/aweoracle: $(AWESRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(AWESRC)
 
 $(ORACLE)/waveoracle: $(WAVESRC) $(ORACLEHDR)
 	@mkdir -p $(@D)
@@ -248,9 +265,10 @@ $(ORACLE)/asmoracle-asan: $(ASANOBJ)
 
 # oraclecheck runs the oracles on the game's files in LBATMP: LBA.EXE's
 # image and the CD's drivers as tools/extract writes them.
-oraclecheck: $(ORACLE)/oracle $(ORACLE)/fmoracle $(ORACLE)/waveoracle
+oraclecheck: $(ORACLE)/oracle $(ORACLE)/fmoracle $(ORACLE)/aweoracle $(ORACLE)/waveoracle
 	$(ORACLE)/oracle $(LBATMP)/elf/lba.elf re/lba.exe.sym
 	$(ORACLE)/fmoracle $(LBATMP)/elf/dll/a32sp2fm.elf $(GAMEDIR)/MIDI_SB.HQR $(GAMEDIR)/SAMPLE.OPL
+	$(ORACLE)/aweoracle $(LBATMP)/elf/dll/a32gfx.elf $(GAMEDIR)/MIDI_MI.HQR $(GAMEDIR)/MIDI_SB.HQR -
 	$(ORACLE)/waveoracle -g $(GAMEDIR) $(LBATMP)/elf/dll/w_sb16.elf re/w_sb16.dll.sym
 
 -include $(ASMOBJ:.o=.d) $(ASANOBJ:.o=.d)

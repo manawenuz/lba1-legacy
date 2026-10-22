@@ -304,8 +304,8 @@ jobs:
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
     - name: make lint
       run: make lint
-    - name: make defs
-      run: make defs && git diff --exit-code
+    - name: make defs tables
+      run: make defs tables && git diff --exit-code
     - name: make oracles
       run: make -j"$(nproc)" oracles
 

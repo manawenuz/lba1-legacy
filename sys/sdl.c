@@ -475,7 +475,7 @@ enum
 
 /*
  * The samples rest at zeros, as mixhalf leaves them, and the chip within
- * Quiet of 0 (Nuked OPL3 gives a dozen below).
+ * Quiet of 0 (the EMU8000 gives 0 there, Nuked OPL3 a dozen below).
  */
 static Sound sounds[Nsound] = {
 	[Swave] = {.gain = 1, .early = 1},
@@ -705,7 +705,7 @@ sdlwavegain(float g)
 	gain(&sounds[Swave], g);
 }
 
-/* sdlmidi: n frames of the music's chip at its rate, the OPL3's 49716 Hz. */
+/* sdlmidi: n frames of the music's chip at its rate, the OPL3's 49716 Hz or the EMU8000's 44100. */
 void
 sdlmidi(int16_t *buf, int n, int rate)
 {
