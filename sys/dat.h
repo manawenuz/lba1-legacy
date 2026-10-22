@@ -60,6 +60,11 @@ extern int32_t	FlagIntegerScaling;	/* lba.cfg's IntegerScaling: the screen scale
 extern int32_t	DesiredDisplayNum;	/* lba.cfg's DesiredDisplayNum: the display the window opens on, from 0 (video.c) */
 extern uint8_t	PalEntries[768];	/* the palette Palette last set, which SkipLogo fades (video.c) */
 extern uint16_t	AsciiMode;	/* the keys passed to the BIOS's buffer too, for GetAscii (keyb.c) */
+extern int32_t	FlagGamePad;	/* lba.cfg's GamePad: 1 for the Classic's input (input.c) */
+extern volatile uint32_t	InputActions;	/* the Classic's inputs held, a bit each (keyb.c, input.c) */
+extern volatile uint16_t	Key;	/* keyboard.asm's: the code of the key pressed last, 0 once one is released (keyb.c) */
+extern volatile uint16_t	Joy;	/* the arrows down, a bit each */
+extern volatile uint16_t	Fire;	/* the fire keys down, a bit each */
 extern int32_t	LbaWinSettings;	/* lba.cfg's LbaWinSettings, LbaWin's switches (settings.c) */
 extern char	PathConfigFile[];	/* lba.cfg's name, InitAdelineSystem's (sys.c) */
 extern volatile uint32_t	TimerRef;	/* the game's time, in the PIT's ticks of 50 Hz (timer.c) */

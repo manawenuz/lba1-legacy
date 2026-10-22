@@ -1,0 +1,32 @@
+# The saves' keys bound by the player, SaveAnywhere: ON and GamePad: ON
+# (fixtures/rebind, -k 'SaveAnywhere: ON', -k 'Input0_1: 38', -k
+# 'Input1_1: 83', -k 'Input1_2: 0', -k 'Input4_1: 76' and -k
+# 'Input4_2: 0': Backwards on S alone, the behaviour's action on L).
+# In play S walks Twinsen backward and L makes him jump, sporty since
+# F2, F8, bound to nothing, opens the list to save into, and Escape
+# leaves it.
+
+hold 0.15
+sleep 40
+key Down Return
+sleep 3
+key Return
+sleep 12
+shot scene
+down s
+sleep 1.5
+up s
+sleep 1
+shot walked
+key F2
+sleep 2
+key l
+sleep 0.7
+shot acted
+sleep 2
+key F8
+sleep 2
+shot list
+key Escape
+sleep 2
+shot back

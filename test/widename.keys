@@ -1,0 +1,20 @@
+# The behaviour's name on a wide screen of 852x480 (fixtures/outside, -k
+# 'WideScreen: ON' and -k 'GamePad: ON', recorded with -D 1920x1080):
+# 9 and 0 step the behaviour, whose name shows a second at the bottom
+# left of the window of 640x480 in the middle.
+
+hold 0.15
+sleep 40
+key Down Return
+sleep 3
+key Return
+sleep 12
+key 9
+sleep 0.5
+shot discreet
+sleep 2
+shot after
+key 0
+sleep 0.5
+shot normal
+sleep 2

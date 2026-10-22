@@ -1,0 +1,33 @@
+# A gamepad's extra buttons on its controls page (fixtures/controls):
+# the pad's page gives Forwards the extra button, in its second column,
+# and Backwards the touchpad, naming both, and Accept Configuration
+# writes them into lba.cfg. KP_5 stands for the extra button and KP_6
+# for the touchpad: the record's input holds the pad's p lines, 15 and
+# 20, in their place.
+
+hold 0.05
+sleep 40
+key Down Down Return
+sleep 3
+key Down Down Down Down Down Return
+sleep 3
+key Down Down Return
+sleep 3
+key Home
+sleep 1
+shot pad
+key Right
+sleep 1
+key Return
+sleep 2
+key KP_5
+sleep 2
+shot extra
+key Down Return
+sleep 2
+key KP_6
+sleep 2
+shot touchpad
+key End Return
+sleep 3
+shot left

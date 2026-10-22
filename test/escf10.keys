@@ -1,0 +1,40 @@
+# F10 as Escape in the menus, GamePad: OFF and SaveAnywhere: ON
+# (fixtures/escchoice: candy's save, Twinsen before scene 30's life
+# candy machine with no kashes, snapcfg's lba.cfg, GamePad: OFF by -k).
+# The save loads from the list. The action key asks whether to buy, and
+# F10, LBA2's Menus input, takes the last answer, "No, thank you.", as
+# Escape does. Escape opens the main menu over the game, which F10
+# closes. Escape opens it again, its Options Menu the options, F10 goes
+# back to the main menu, and F10 again to the game.
+
+sleep 40
+shot menu
+key Down Return
+sleep 3
+key Return
+sleep 15
+shot start
+key space
+sleep 4
+shot question
+key F10
+sleep 4
+shot declined
+key Escape
+sleep 3
+shot pause
+key F10
+sleep 3
+shot resumed
+key Escape
+sleep 3
+shot pause2
+key Down Down Down Down Return
+sleep 3
+shot options
+key F10
+sleep 3
+shot pause3
+key F10
+sleep 3
+shot resumed2

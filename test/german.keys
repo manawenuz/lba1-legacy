@@ -1,0 +1,35 @@
+# The Classic's texts in German (fixtures/controls, -k 'Language:
+# Deutsch' and -k 'LanguageCD: None'): the language page, the Controls
+# menu and the keys' page, whose Pause takes the keypad's * and, in its
+# second column, the keypad's -.
+
+hold 0.05
+sleep 40
+key Down Down Return
+sleep 3
+shot options
+key Down Down Down Down Return
+sleep 3
+shot language
+key Return
+sleep 3
+key Down Return
+sleep 3
+shot controls
+key Down Return
+sleep 3
+key Home
+sleep 1
+key Down Down Down Down Down Down Down Down Down Down Down Down
+sleep 1
+key Return
+sleep 2
+key KP_Multiply
+sleep 2
+key Right
+sleep 1
+key Return
+sleep 2
+key KP_Subtract
+sleep 2
+shot keys

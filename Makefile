@@ -148,6 +148,7 @@ LIBS=\
 	lib386/lib_svga/gif.o\
 	lib386/lib_svga/pcx.o\
 	lib386/lib_svga/rect.o\
+	lib386/lib_svga/s_text.o\
 
 NEW=\
 	lib386/lib_3d/p_anim.o\
@@ -165,6 +166,7 @@ NEW=\
 	lib386/lib_svga/s_line.o\
 	lib386/lib_svga/s_poly.o\
 	lib386/lib_svga/s_screen.o\
+	lib386/lib_svga/s_string.o\
 	lib386/lib_svga/texture.o\
 	lib386/lib_svga/zoom.o\
 	lib386/lib_sys/buffer_a.o\
@@ -174,12 +176,14 @@ NEW=\
 	lib386/lib_sys/settings.o\
 	sources/adfli_a.o\
 	sources/balance.o\
+	sources/controls.o\
 	sources/cpymask.o\
 	sources/exttext.o\
 	sources/fire.o\
 	sources/func.o\
 	sources/gridfix.o\
 	sources/grille_a.o\
+	sources/input.o\
 	sources/lba2text.o\
 	sources/mcga.o\
 	sources/patch.o\
@@ -193,7 +197,9 @@ CARRIED=\
 # The game's modules whose .def files make defs writes, NEWDEFS the
 # port's own, which include sys/compat.h themselves.
 NEWDEFS=\
+	controls\
 	exttext\
+	input\
 	lba2text\
 	porttext\
 	savegame\

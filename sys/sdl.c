@@ -11,8 +11,8 @@
 
 /*
  * SDL3, which no other file knows: the window and what it shows, the
- * sound's streams, the keyboard's events, the clock, and the start of
- * the program.
+ * sound's streams, the keyboard's and the gamepads' events, the clock,
+ * and the start of the program.
  */
 
 enum
@@ -27,6 +27,10 @@ enum
 	Quiet = 16,	/* a sample of the music within this of 0 is silence: -66 dB */
 	Burst = 100000,	/* us, the most the clock hands on at once, timer.c's Late */
 	Again = 2000,	/* ms from a sound device that failed to open to the next try */
+	Npad = 8,	/* the gamepads open at once, at most */
+	Deadzone = 10000,	/* a stick's or a trigger's, the Classic's */
+	Firstaxis = 21,	/* the code of the left stick's left, the axes' first */
+	Padmoves = 0xF<<SDL_GAMEPAD_BUTTON_DPAD_UP | 0x3FF<<Firstaxis,	/* the cross's codes, the sticks' and the triggers' */
 	Nalert = 2048,	/* a message's bytes at most, its files' and its folder's names among them */
 };
 
@@ -133,6 +137,52 @@ static const uint16_t xt[SDL_SCANCODE_COUNT] = {
 	[SDL_SCANCODE_LCTRL] = 0x1D, [SDL_SCANCODE_LSHIFT] = 0x2A,
 	[SDL_SCANCODE_LALT] = 0x38, [SDL_SCANCODE_RCTRL] = Ext|0x1D,
 	[SDL_SCANCODE_RSHIFT] = 0x36, [SDL_SCANCODE_RALT] = Ext|0x38,
+};
+
+/*
+ * SDL's keys and the virtual keys the Classic gives them, SdlKeyToVk's
+ * cases (TLBA1C.exe 0x405ce0), the symbols among them a French
+ * keyboard's keys
+ */
+static struct {
+	SDL_Keycode	key;
+	uint8_t	vk;
+} keyvk[] = {
+	{SDLK_BACKSPACE, 0x08}, {SDLK_TAB, 0x09}, {SDLK_RETURN, 0x0D},
+	{SDLK_ESCAPE, 0x1B}, {SDLK_SPACE, 0x20}, {SDLK_EXCLAIM, 0x3D},
+	{SDLK_DOLLAR, 0x3B}, {SDLK_RIGHTPAREN, 0xBD}, {SDLK_ASTERISK, 0x3F},
+	{SDLK_COMMA, 0xBC}, {SDLK_0, 0x30}, {SDLK_1, 0x31}, {SDLK_2, 0x32},
+	{SDLK_3, 0x33}, {SDLK_4, 0x34}, {SDLK_5, 0x35}, {SDLK_6, 0x36},
+	{SDLK_7, 0x37}, {SDLK_8, 0x38}, {SDLK_9, 0x39}, {SDLK_COLON, 0x3E},
+	{SDLK_SEMICOLON, 0xBA}, {SDLK_LESS, 0x3C}, {SDLK_EQUALS, 0xBB},
+	{SDLK_CARET, 0x40}, {SDLK_A, 0x41}, {SDLK_B, 0x42}, {SDLK_C, 0x43},
+	{SDLK_D, 0x44}, {SDLK_E, 0x45}, {SDLK_F, 0x46}, {SDLK_G, 0x47},
+	{SDLK_H, 0x48}, {SDLK_I, 0x49}, {SDLK_J, 0x4A}, {SDLK_K, 0x4B},
+	{SDLK_L, 0x4C}, {SDLK_M, 0x4D}, {SDLK_N, 0x4E}, {SDLK_O, 0x4F},
+	{SDLK_P, 0x50}, {SDLK_Q, 0x51}, {SDLK_R, 0x52}, {SDLK_S, 0x53},
+	{SDLK_T, 0x54}, {SDLK_U, 0x55}, {SDLK_V, 0x56}, {SDLK_W, 0x57},
+	{SDLK_X, 0x58}, {SDLK_Y, 0x59}, {SDLK_Z, 0x5A}, {SDLK_DELETE, 0x2E},
+	{SDLK_CAPSLOCK, 0x14}, {SDLK_F1, 0x70}, {SDLK_F2, 0x71},
+	{SDLK_F3, 0x72}, {SDLK_F4, 0x73}, {SDLK_F5, 0x74}, {SDLK_F6, 0x75},
+	{SDLK_F7, 0x76}, {SDLK_F8, 0x77}, {SDLK_F9, 0x78}, {SDLK_F10, 0x79},
+	{SDLK_F11, 0x7A}, {SDLK_F12, 0x7B}, {SDLK_PRINTSCREEN, 0x2C},
+	{SDLK_SCROLLLOCK, 0x91}, {SDLK_PAUSE, 0x13}, {SDLK_INSERT, 0x2D},
+	{SDLK_HOME, 0x24}, {SDLK_PAGEUP, 0x21}, {SDLK_END, 0x23},
+	{SDLK_PAGEDOWN, 0x22}, {SDLK_RIGHT, 0x27}, {SDLK_LEFT, 0x25},
+	{SDLK_DOWN, 0x28}, {SDLK_UP, 0x26}, {SDLK_NUMLOCKCLEAR, 0x90},
+	{SDLK_KP_DIVIDE, 0x6F}, {SDLK_KP_MULTIPLY, 0x6A},
+	{SDLK_KP_MINUS, 0x6D}, {SDLK_KP_PLUS, 0x6B}, {SDLK_KP_ENTER, 0x6C},
+	{SDLK_KP_1, 0x61}, {SDLK_KP_2, 0x62}, {SDLK_KP_3, 0x63},
+	{SDLK_KP_4, 0x64}, {SDLK_KP_5, 0x65}, {SDLK_KP_6, 0x66},
+	{SDLK_KP_7, 0x67}, {SDLK_KP_8, 0x68}, {SDLK_KP_9, 0x69},
+	{SDLK_KP_0, 0x60}, {SDLK_KP_PERIOD, 0x6E}, {SDLK_APPLICATION, 0x5D},
+	{SDLK_F13, 0x7C}, {SDLK_F14, 0x7D}, {SDLK_F15, 0x7E},
+	{SDLK_F16, 0x7F}, {SDLK_F17, 0x80}, {SDLK_F18, 0x81},
+	{SDLK_F19, 0x82}, {SDLK_F20, 0x83}, {SDLK_F21, 0x84},
+	{SDLK_F22, 0x85}, {SDLK_F23, 0x86}, {SDLK_F24, 0x87},
+	{SDLK_LCTRL, 0xA2}, {SDLK_LSHIFT, 0xA0}, {SDLK_LALT, 0xA4},
+	{SDLK_LGUI, 0x5B}, {SDLK_RCTRL, 0xA3}, {SDLK_RSHIFT, 0xA1},
+	{SDLK_RALT, 0xA5}, {SDLK_RGUI, 0x5C},
 };
 
 /*
@@ -1269,29 +1319,69 @@ actionkey(int c, SDL_Keycode k)
 	return c;
 }
 
-/* The code a key held down gave, which its repeats and its release give too, whatever the layout has become. */
-static int held[SDL_SCANCODE_COUNT];
+/*
+ * SdlKeyToVk is TLBA1C.exe 0x405ce0: the virtual key of SDL's key k,
+ * Windows', or for a key keyvk leaves out, of the scan codes of
+ * APOSTROPHE and GRAVE, and 0 for the others.
+ */
+static int
+sdlkeytovk(SDL_Keycode k, SDL_Scancode sc)
+{
+	int i;
+
+	for (i = 0; i < (int)nelem(keyvk); i++)
+		if (keyvk[i].key == k)
+			return keyvk[i].vk;
+	if (sc == SDL_SCANCODE_APOSTROPHE)
+		return 0xC0;
+	if (sc == SDL_SCANCODE_GRAVE)
+		return 0xDE;
+	return 0;
+}
+
+/* The code and the virtual key a key held down gave, which its repeats and its release give too, whatever the layout has become. */
+static struct
+{
+	int c;
+	int vk;
+} held[SDL_SCANCODE_COUNT];
 
 /*
  * A key as the keyboard sends it: E0 first for an extended one, the top
  * bit set on release, and the BIOS's word for one that types no
- * character. The characters come as text (text).
+ * character, with its virtual key for the Classic's input where it is
+ * other than a US keyboard's. The characters come as text (text).
  */
 static void
 key(const SDL_KeyboardEvent *e)
 {
 	SDL_Scancode sc;
 	int c, i;
+	int vk;
 
 	sc = e->scancode;
-	if (e->down && !e->repeat)
-		held[sc] = LbaWinSettings & 4 ? actionkey(xt[sc], e->key) : xt[sc];
-	c = held[sc];
-	if (c == 0)
+	if (e->down && !e->repeat) {
+		held[sc].c = LbaWinSettings & 4 ? actionkey(xt[sc], e->key) : xt[sc];
+		held[sc].vk = sdlkeytovk(e->key, sc);
+	}
+	c = held[sc].c;
+	vk = held[sc].vk;
+	/*
+	 * FEATURE: with GamePad a key that has no XT code, Print Screen,
+	 * Pause, the menu's key or F13 to F24, reaches the Classic's input
+	 * by its virtual key alone, as the Classic's ManageEvents gives it
+	 * KeyState. Taken from the Classic 3.2.3.
+	 */
+	if (c == 0) {
+		if (FlagGamePad && vk != 0)
+			vkin(vk, e->down);
 		return;
+	}
+	if (vk == usvkey(c, c & Ext))
+		vk = -1;
 	if (c & Ext)
-		keyin(0xE0);
-	keyin((c & 0x7F) | (e->down ? 0 : Up));
+		keyin(0xE0, -1);
+	keyin((c & 0x7F) | (e->down ? 0 : Up), vk);
 	if (!e->down)
 		return;
 	lastscan = c & 0x7F;
@@ -1343,15 +1433,240 @@ text(const char *s)
 }
 
 /*
+ * FEATURE: the gamepads, with GamePad, as the Classic's SDL driver takes
+ * them from SDL 2's GameController: every gamepad opened as it comes
+ * (sdlgamepad), its buttons 0 to 20 and, past a dead zone of 10000, the
+ * sticks' directions and the triggers, codes 21 to 30, each handed on
+ * (padin) as it goes down or up. SDL 3 numbers the buttons as SDL 2 but
+ * the face buttons, by their places where SDL 2 numbers a Nintendo
+ * pad's by their labels (padbutton), and adds five past the touchpad,
+ * which the port drops. Taken from the Classic 3.2.3.
+ *
+ * FIXED: the Classic holds one state for every gamepad, so that the
+ * noise of a second one's stick at rest lets go the direction held on
+ * the first. Each has its own here, and the game holds a code while any
+ * gamepad does.
+ */
+typedef struct Pad Pad;
+struct Pad
+{
+	SDL_JoystickID id;	/* 0 for a place left free */
+	SDL_Gamepad *pad;
+	uint32_t held;	/* the codes down on it */
+};
+
+static Pad pads[Npad];
+static uint32_t padcodes;	/* the codes down in the game */
+
+/* sdlgamepad: SDL's gamepads, whose events then come, an added one first for each there. */
+void
+sdlgamepad(void)
+{
+	if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+		fprintf(stderr, "lba: no gamepad: %s\n", SDL_GetError());
+}
+
+/* sdlpadclear: the codes down forgotten, as input.c's ClearInputs lets the pad's inputs go. */
+void
+sdlpadclear(void)
+{
+	padcodes = 0;
+}
+
+/* The gamepad id, 0 for a place left free, or NULL. */
+static Pad*
+padof(SDL_JoystickID id)
+{
+	Pad *p;
+
+	for (p = pads; p < pads + Npad; p++)
+		if (p->id == id)
+			return p;
+	return NULL;
+}
+
+/* The codes some gamepad holds. */
+static uint32_t
+padheld(void)
+{
+	Pad *p;
+	uint32_t held;
+
+	held = 0;
+	for (p = pads; p < pads + Npad; p++)
+		held |= p->held;
+	return held;
+}
+
+/* code down or up in the game */
+static void
+padgive(int code, int down)
+{
+	uint32_t bit;
+
+	bit = (uint32_t)1 << code;
+	padcodes = down ? padcodes | bit : padcodes & ~bit;
+	padin(code, down);
+}
+
+/* code down or up on p, given where the game's changes, as the Classic's PadButton's state says it */
+static void
+padpress(Pad *p, int code, int down)
+{
+	uint32_t bit;
+
+	bit = (uint32_t)1 << code;
+	p->held = down ? p->held | bit : p->held & ~bit;
+	if (down != ((padcodes & bit) != 0) && down == ((padheld() & bit) != 0))
+		padgive(code, down);
+}
+
+/*
+ * The Classic's code of SDL's button b of p: SDL 3 numbers the face
+ * buttons by their places, where the Classic's SDL 2 numbers a Nintendo
+ * pad's by their labels, A, B, X and Y its codes 0 to 3, which their
+ * labels give back here. A face button of another label, and every other
+ * button, keeps its place's number.
+ */
+static int
+padbutton(Pad *p, int b)
+{
+	if (b > SDL_GAMEPAD_BUTTON_NORTH)
+		return b;
+	switch (SDL_GetGamepadButtonLabel(p->pad, (SDL_GamepadButton)b)) {
+	case SDL_GAMEPAD_BUTTON_LABEL_A:
+		return SDL_GAMEPAD_BUTTON_SOUTH;
+	case SDL_GAMEPAD_BUTTON_LABEL_B:
+		return SDL_GAMEPAD_BUTTON_EAST;
+	case SDL_GAMEPAD_BUTTON_LABEL_X:
+		return SDL_GAMEPAD_BUTTON_WEST;
+	case SDL_GAMEPAD_BUTTON_LABEL_Y:
+		return SDL_GAMEPAD_BUTTON_NORTH;
+	default:
+		return b;
+	}
+}
+
+/*
+ * padaxis is TLBA1C.exe 0x405250 PadAxis and 0x4052e0 PadTrigger: a
+ * stick's axis past the dead zone either way presses its direction and
+ * lets the other go, within it lets both go, and a trigger past it
+ * presses its code.
+ *
+ * FIXED: the Classic presses the direction again at each motion of the
+ * stick past the dead zone, which presses its key again at each, a
+ * burst of presses. A direction is pressed as the stick crosses into
+ * it.
+ *
+ * FIXED: ahead of an axis's first motion past a quarter of its way from
+ * the middle, SDL gives the value it read as the gamepad came, the
+ * axis's end where the system holds none before the first report, so
+ * that the Classic presses up or left and lets it go at a stick's first
+ * flick down or right. The axis is taken as SDL holds it as its event
+ * is read, and left alone on a gamepad gone, whose axes SDL puts back to
+ * those first values.
+ */
+static void
+padaxis(Pad *p, int axis)
+{
+	int neg, pos, value;
+
+	if (!SDL_GamepadConnected(p->pad))
+		return;
+	value = SDL_GetGamepadAxis(p->pad, (SDL_GamepadAxis)axis);
+	if (axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+		padpress(p, Firstaxis + 8 + (axis - SDL_GAMEPAD_AXIS_LEFT_TRIGGER), value > Deadzone);
+		return;
+	}
+	if (axis < SDL_GAMEPAD_AXIS_LEFTX || axis > SDL_GAMEPAD_AXIS_RIGHTY)
+		return;
+	neg = Firstaxis + 2*axis;
+	pos = neg + 1;
+	if (value > Deadzone) {
+		padpress(p, neg, 0);
+		padpress(p, pos, 1);
+	} else if (value < -Deadzone) {
+		padpress(p, pos, 0);
+		padpress(p, neg, 1);
+	} else {
+		padpress(p, neg, 0);
+		padpress(p, pos, 0);
+	}
+}
+
+/*
+ * The cross's, the sticks' and the triggers' codes held but forgotten
+ * (sdlpadclear) given again in play (padplay), as a key held stays
+ * down there.
+ *
+ * FIXED: the Classic lets the gamepad's inputs go as play starts again
+ * and presses them again at their next motion alone, so that the cross
+ * held, or a stick or a trigger held still, leaves Twinsen standing once
+ * a menu, the inventory or the holomap closes, where a key held walks
+ * on. The buttons stay let go, so that the one that closed the menu
+ * acts once pressed again.
+ */
+static void
+padagain(void)
+{
+	uint32_t again;
+	int code;
+
+	again = padheld() & ~padcodes & Padmoves;
+	if (again == 0 || !padplay())
+		return;
+	for (code = 0; code < 32; code++)
+		if ((again & (uint32_t)1 << code) != 0)
+			padgive(code, 1);
+}
+
+/*
+ * A gamepad come or gone, as TLBA1C.exe 0x405320, ManageEvents, opens
+ * the one come. What is down on one gone goes up.
+ *
+ * FIXED: the Classic leaves the handle of a gamepad gone open. It is
+ * closed.
+ */
+static void
+padplug(SDL_JoystickID id, int added)
+{
+	Pad *p;
+	int code;
+
+	p = padof(added ? 0 : id);
+	if (p == NULL) {
+		if (added)
+			fprintf(stderr, "lba: gamepad %u: more than %d are open\n", (unsigned)id, Npad);
+		return;
+	}
+	if (!added) {
+		for (code = 0; code < 32; code++)
+			if ((p->held & (uint32_t)1 << code) != 0)
+				padpress(p, code, 0);
+		SDL_CloseGamepad(p->pad);
+		p->id = 0;
+		return;
+	}
+	p->pad = SDL_OpenGamepad(id);
+	if (p->pad == NULL) {
+		fprintf(stderr, "lba: gamepad %u: %s\n", (unsigned)id, SDL_GetError());
+		return;
+	}
+	p->id = id;
+}
+
+/*
  * The window's events: the keys, typed text while the game asks for it
- * (AsciiMode), the window's and the display's changes, the renderer's
- * losses, a device come for the sound, the focus, which puts syskeys.c's
- * hook in place and takes it away, the window's end.
+ * (AsciiMode), the gamepads, the window's and the display's changes, the
+ * renderer's losses, a device come for the sound, the focus, which puts
+ * syskeys.c's hook in place and takes it away, the window's end. Then
+ * the gamepads' directions held that play forgot, given again.
  */
 void
 sdlpoll(void)
 {
 	SDL_Event e;
+	Pad *p;
 
 	SDL_SetAtomicInt(&polled, (int)SDL_GetTicks());
 	if ((AsciiMode != 0) != textinput) {
@@ -1372,6 +1687,22 @@ sdlpoll(void)
 			break;
 		case SDL_EVENT_TEXT_INPUT:
 			text(e.text.text);
+			break;
+		case SDL_EVENT_GAMEPAD_ADDED:
+		case SDL_EVENT_GAMEPAD_REMOVED:
+			padplug(e.gdevice.which, e.type == SDL_EVENT_GAMEPAD_ADDED);
+			break;
+		/* The buttons past the touchpad are SDL 3's own: the Classic counts SDL 2's 21, 0 to 20. */
+		case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+		case SDL_EVENT_GAMEPAD_BUTTON_UP:
+			p = padof(e.gbutton.which);
+			if (p != NULL && e.gbutton.button <= SDL_GAMEPAD_BUTTON_TOUCHPAD)
+				padpress(p, padbutton(p, e.gbutton.button), e.gbutton.down);
+			break;
+		case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+			p = padof(e.gaxis.which);
+			if (p != NULL)
+				padaxis(p, e.gaxis.axis);
 			break;
 		case SDL_EVENT_WINDOW_FOCUS_GAINED:
 			hookkeys(1);
@@ -1413,6 +1744,7 @@ sdlpoll(void)
 			break;
 		}
 	}
+	padagain();
 }
 
 static void

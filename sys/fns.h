@@ -108,6 +108,8 @@ void	sdlfilter(int);
 void	sdlsize(void);
 void	sdlclose(void);
 void	sdlfullscreen(int);
+void	sdlgamepad(void);
+void	sdlpadclear(void);
 void	sdlpoll(void);
 void	sdlwave(const uint32_t*, int, int);
 void	sdlwavegain(float);
@@ -147,8 +149,10 @@ void	recordinput(char*);
 void	recorddisplay(int, int);
 void	playinput(char*);
 int	playing(void);
-void	keyin(int);
+void	keyin(int, int);
 void	wordin(int);
+void	padin(int, int);
+void	vkin(int, int);
 void	replay(uint64_t);
 void	sumto(char*);
 void	shotat(uint32_t, uint32_t, uint32_t);
@@ -178,6 +182,27 @@ void	watcomqsort(void*, size_t, size_t, int (*)(const void*, const void*));
 int	watcomrand(void);
 void	watcomsrand(unsigned);
 unsigned	watcomseed(void);
+
+/* input.c */
+int	usvkey(int, int);
+void	vkcode(int, int);
+void	vkkey(int, int);
+void	KeyDown(void);
+void	KeyUp(int32_t);
+void	InitBindings(int32_t, uint32_t*, uint32_t*);
+void	InitMenuBindings(int32_t, uint32_t*, uint32_t*);
+void	ReadInputs(uint32_t);
+int	keybound(uint32_t);
+int	LastKeyBound(void);
+void	SetPadButton(int, int);
+int	TestPadButton(int);
+uint32_t	GetBinding(int);
+void	PadButton(int, int);
+void	ClearInputs(void);
+void	SetInputContext(int32_t);
+int	AnyInput(void);
+int32_t	GetBindInput(int);
+int	padplay(void);
 
 /* sound.c */
 void	soundinit(void);

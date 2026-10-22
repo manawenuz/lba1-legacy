@@ -21,9 +21,13 @@
  *
  * A record is text, a line per input: the pump in decimal, then k and
  * the byte or b and the word, in hex, each written as it comes, as are
- * the sums, so that a run killed keeps its lines whole. Its last line
- * holds the pump the run ended at and e, and its first names it (# lba
- * input). The sums are a line per screen shown that differs
+ * the sums, so that a run killed keeps its lines whole. A k line holds a
+ * second byte, its key's virtual key for the Classic's input (input.c),
+ * where that key is other than a US keyboard's, p a gamepad's code
+ * (padin), 0x80 added at its release, and v a key that has no XT code,
+ * its virtual key, 0x100 added at its release. Its last line holds the
+ * pump the run ended at and e, and its first names it (# lba input).
+ * The sums are a line per screen shown that differs
  * from the one before: its number, the clock in ns, the sum. When the
  * samples play, they add a line per half of them mixed: w, its number,
  * the sum of its frames. When the CD plays, it adds a line per frame of
@@ -52,6 +56,7 @@ static uint32_t shot = 1, lastshot, shotstep = 1;	/* none unless shotat */
 static uint64_t due;
 static int duekind;
 static unsigned dueval;
+static int duevk;	/* a k line's virtual key, or -1 */
 static uint32_t crctab[256];
 static uint32_t lastsum;
 
@@ -147,7 +152,7 @@ next(void)
 {
 	char line[128], kind;
 	uint64_t p, f;
-	unsigned v;
+	unsigned v, vk;
 	int n, w, h;
 
 	while (fgets(line, sizeof line, play) != NULL) {
@@ -158,12 +163,19 @@ next(void)
 		if (line[0] == '#' || line[0] == '\n' || line[0] == '\r')
 			continue;
 		v = 0;
-		n = sscanf(line, "%" SCNu64 " %c %x", &p, &kind, &v);
-		if (n < 2 || (kind != 'e' && n < 3) || strchr("kbe", kind) == NULL)
+		n = sscanf(line, "%" SCNu64 " %c %x %x", &p, &kind, &v, &vk);
+		if (n < 2 || (kind != 'e' && n < 3) || strchr("kbpve", kind) == NULL)
+			fatal("bad input line: %s", line);
+		if (n == 4 && (kind != 'k' || vk > 0xFF))
+			fatal("bad input line: %s", line);
+		if (kind == 'p' && ((v & 0x7F) >= 31 || v > 0xFF))
+			fatal("bad input line: %s", line);
+		if (kind == 'v' && ((v & 0xFF) == 0 || v > 0x1FF))
 			fatal("bad input line: %s", line);
 		due = kind == 'e' && p > 0 ? p - 1 : p;
 		duekind = kind;
 		dueval = v;
+		duevk = n == 4 ? (int)vk : -1;
 		return;
 	}
 	due = 0;
@@ -188,43 +200,86 @@ playing(void)
 }
 
 /*
- * A byte from the keyboard to the game but for F4's that altf4 keeps
- * out.
+ * A byte from the keyboard, with its virtual key or -1, to the game but
+ * for F4's that altf4 keeps out.
  *
  * FEATURE: LbaWin's F12, whose release switches the screen between the
  * whole display and a window and writes LbaWinFullScreen at once
  * (WriteFullScreen), the key going to the game too, as LbaWin's
- * KeyboardMessage (0x402b00) calls ToggleCooperativeLevel (0x404d50)
- * there. Taken from LbaWin 0.8.1.
+ * KeyboardMessage (0x402b00) calls ToggleCooperativeLevel (0x404d50) at
+ * the release of F12, and of F10, the Menus input here. Taken from
+ * LbaWin 0.8.1.
  */
 static void
-keyboard(int c)
+keyboard(int c, int vk)
 {
 	enum {
 		F12up = 0xD8,	/* the keyboard's codes: F12 released */
 		Extended = 0xE0,	/* an extended key's first */
+		VkF12 = 0x7B,	/* F12's virtual key */
 	};
 	static int ext;	/* the byte before c an E0 */
 
-	if (c == F12up && !ext)
+	/*
+	 * FIXED: F12 switched the screen where the Classic's bindings give
+	 * it an input too, so that each release of that input, and the key
+	 * pressed to bind it, switched it. F12 bound is that input alone.
+	 */
+	if (c == F12up && !ext && !keybound(VkF12))
 		WriteFullScreen();
 	ext = c == Extended;
-	if (!altf4(c))
-		xtcode(c);
+	if (altf4(c))
+		return;
+	xtcode(c);
+	if (FlagGamePad)
+		vkcode(c, vk);
 }
 
 /*
- * A byte from the keyboard: the system's, unless playing a record,
- * recorded, then given to the game but for F4's that altf4 keeps out.
+ * A byte from the keyboard and its key's virtual key, -1 for a US
+ * keyboard's: the system's, unless playing a record, recorded, then
+ * given to the game.
  */
 void
-keyin(int c)
+keyin(int c, int vk)
+{
+	if (play != NULL)
+		return;
+	if (rec != NULL && vk >= 0)
+		fprintf(rec, "%" PRIu64 " k %x %x\n", pumps(), (unsigned)c, (unsigned)vk);
+	else if (rec != NULL)
+		fprintf(rec, "%" PRIu64 " k %x\n", pumps(), (unsigned)c);
+	keyboard(c, vk);
+}
+
+/*
+ * FEATURE: a gamepad's code n down or up, with GamePad, as the Classic
+ * 3.2.3 takes it: recorded as the number with 0x80 for up, which the
+ * replay gives input.c's PadButton as the system's.
+ */
+void
+padin(int n, int down)
 {
 	if (play != NULL)
 		return;
 	if (rec != NULL)
-		fprintf(rec, "%" PRIu64 " k %x\n", pumps(), (unsigned)c);
-	keyboard(c);
+		fprintf(rec, "%" PRIu64 " p %x\n", pumps(), (unsigned)(n | (down ? 0 : 0x80)));
+	PadButton(n, down);
+}
+
+/*
+ * The keyboard's key of virtual key vk, which has no XT code, down or
+ * up: the system's, unless playing a record, recorded, then given to
+ * the Classic's input.
+ */
+void
+vkin(int vk, int down)
+{
+	if (play != NULL)
+		return;
+	if (rec != NULL)
+		fprintf(rec, "%" PRIu64 " v %x\n", pumps(), vk | (down ? 0 : 0x100));
+	vkkey(vk, down);
 }
 
 void
@@ -245,11 +300,19 @@ replay(uint64_t pump)
 	while (play != NULL && due <= pump) {
 		switch (duekind) {
 		case 'k':
-			keyboard((int)dueval);
+			keyboard((int)dueval, duevk);
 			break;
 		case 'b':
 			if (!altf4word((int)dueval))
 				biosword((int)dueval);
+			break;
+		case 'p':
+			if (FlagGamePad)
+				PadButton((int)(dueval & 0x7F), (dueval & 0x80) == 0);
+			break;
+		case 'v':
+			if (FlagGamePad)
+				vkkey((int)(dueval & 0xFF), (dueval & 0x100) == 0);
 			break;
 		default:
 			endrun();

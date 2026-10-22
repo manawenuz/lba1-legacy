@@ -19,8 +19,22 @@ extern	LONG	FlagVoiceCD ;		// message.c's, the voices' file on the CD
 void	CloseFdNar( void ) ;		// message.c's
 #endif
 
+#ifdef	DOS
 #define	HAUTEUR_STANDARD	50
 #define	MENU_SPACE		6
+#else
+/*
+ * FEATURE: a menu's entries 50 lines high and 6 apart, or 46 and 4 on
+ * a page of nine, the option menu with Controls and Widescreen display,
+ * which the screen's 480 lines hold (DrawGameMenu). The port's own, as
+ * LBA2's port lays out its page of nine.
+ */
+#define	HAUTEUR_STANDARD	MenuHeight
+#define	MENU_SPACE		MenuSpace
+
+static	WORD	MenuHeight = 50 ;
+static	WORD	MenuSpace = 6 ;
+#endif
 
 #define	COUL_TEXT_MENU		15	// trouver blanc palette jeu
 #define	COUL_SELECT_MENU	68
@@ -41,7 +55,12 @@ UWORD	GameMainMenu[4+2*6] = {	// FEATURE: room for LBA2's main menu (BuildGameMa
 			0, 20,	// start a new game game
 			0, 21,	// continue game
 			0, 23,	// options
+#ifdef	DOS
 			0, 22	// ret dos
+#else
+			0, 22,	// ret dos
+			0xFFFF	// FEATURE: Escape's entry after the entries, none here, the first in the other menus but the quit menu's Continue. Taken from the Classic 3.2.3.
+#endif
 				}	;
 
 #ifndef	DOS
@@ -68,11 +87,21 @@ UWORD	RealGameMainMenu[] = {
 
 UWORD	GameQuitMenu[] = {
 			0,	// selected
+#ifdef	DOS
 			2,	// nb entries
+#else
+			3,	// nb entries
+#endif
 			240,	// y center
 			0,	// .dia num
 			0, 28,	// continuer jeu
+#ifdef	DOS
 			0, 27	// abandonner partie
+#else
+			0, 23,	// FEATURE: Option menu, between Continue and Give up, with GamePad. Taken from the Classic 3.2.3.
+			0, 27,	// abandonner partie
+			0	// FEATURE: Escape's entry, Continue. Taken from the Classic 3.2.3.
+#endif
 				} ;
 
 UWORD	GameOptionMenu[] = {
@@ -80,7 +109,7 @@ UWORD	GameOptionMenu[] = {
 #ifdef	DOS
 			4,	// nb entries
 #else
-			8,	// nb entries
+			9,	// nb entries
 #endif
 			0,	// y from top.
 			0,	// .dia num
@@ -93,9 +122,11 @@ UWORD	GameOptionMenu[] = {
 #else
 			0, 47,	// advanced options
 			0, 0x1000,	// FEATURE: Choose language, before the switches. Taken from the Classic 3.2.3.
+			0, 0x1005,	// FEATURE: Controls, the Classic's controls pages, with GamePad, after Choose language. Taken from the Classic 3.2.3.
 			0, 0x1008,	// FEATURE: Fullscreen display, before Hit walls. Taken from the Classic 3.2.3.
 			0, 0x2001,	// FEATURE: Widescreen display, the wide screen's switch after the full screen's. The port's own.
-			0, 0x100A	// FEATURE: Hit walls, the option menu's last entry. Taken from the Classic 3.2.3.
+			0, 0x100A,	// FEATURE: Hit walls, the option menu's last entry. Taken from the Classic 3.2.3.
+			0	// FEATURE: Escape's entry, the first. Taken from the Classic 3.2.3.
 #endif
 				} ;
 
@@ -109,8 +140,32 @@ UWORD	GameAdvancedMenu[] = {
 			0, 4,	// agressif auto/manuel
 			6, 31,	// niveau details
 			7, 32,	// ombres on/off
+#ifdef	DOS
 			8, 33	// zoom on/off
+#else
+			8, 33,	// zoom on/off
+			0	// FEATURE: Escape's entry, the first. Taken from the Classic 3.2.3.
+#endif
 				} ;
+
+#ifndef	DOS
+/*
+ * FEATURE: the controls' menu, TLBA1C.exe 0x819640: Keyboard Controls
+ * and Gamepad Controls, each opening its page. Taken from the Classic
+ * 3.2.3.
+ */
+UWORD	GameControlsMenu[] = {
+			0,	// selected
+			3,	// nb entries
+			0,	// y from top.
+			0,	// .dia num
+
+			0, 26,		// retour
+			0, 0x1006,	// Keyboard Controls
+			0, 0x1007,	// Gamepad Controls
+			0		// Escape's entry, the first
+				} ;
+#endif
 
 #ifndef	DOS
 /*
@@ -135,7 +190,8 @@ UWORD	LanguageMenu[] = {
 			0, 26,	// retour menu prec
 			9, 0x1001,	// langue des textes
 			10, 0x1002,	// langue des voix
-			0, 17|0x4000	// affichage des textes
+			0, 17|0x4000,	// affichage des textes
+			0	// Escape's entry, the first, which Display text's type gives too while it is left out
 				} ;
 #endif
 
@@ -155,7 +211,8 @@ UWORD	GameVolumeMenu[] = {
 			0, 16	// save settings
 #else
 			0, 16,	// save settings
-			0, 0	// FEATURE: room for the voices' volume, which ReadVolumeSettings builds in. Taken from the Classic 3.2.3.
+			0, 0,	// FEATURE: room for the voices' volume, which ReadVolumeSettings builds in. Taken from the Classic 3.2.3.
+			0	// FEATURE: Escape's entry, the first. Taken from the Classic 3.2.3.
 #endif
 
 				}	;
@@ -168,7 +225,12 @@ UWORD	SavedGameMenu[] = {
 
 			0, 26,  // retour menu prec
 			0, 41,	// copier une sauvegarde
+#ifdef	DOS
 			0, 45	// détruire une sauvegarde
+#else
+			0, 45,	// détruire une sauvegarde
+			0	// FEATURE: Escape's entry, the first. Taken from the Classic 3.2.3.
+#endif
 
 				} ;
 
@@ -179,7 +241,12 @@ UWORD	SavedConfirmMenu[] = {
 			0,	// .dia num
 
 			0, 24,  // annuler
+#ifdef	DOS
 			0, 48	// détruire une sauvegarde
+#else
+			0, 48,	// détruire une sauvegarde
+			0	// FEATURE: Escape's entry, Cancel. Taken from the Classic 3.2.3.
+#endif
 
 				} ;
 
@@ -342,9 +409,11 @@ void	WaitReleaseSpace()
 	/*
 	 * FEATURE: the action key. W, held with LbaWinSettings's 4 set
 	 * (InputActions' 0x200, the Classic's Talk/Search), is waited for as
-	 * Space is, so that W held acts once. Taken from the Classic 3.2.3.
+	 * Space is, so that W held acts once, and with GamePad the Menus
+	 * input as Escape is (TestKeyEsc). Taken from the Classic 3.2.3.
 	 */
 	OR (InputActions & 0x200)
+	OR TestKeyEsc()
 #endif
 	) idle() ;
 #else
@@ -628,6 +697,7 @@ void	MenuComportement()
 	WORD	oldcomp ;
 	WORD	memoisland ;
 	LONG	memoflagspeak ;
+	SetInputContext( 1 ) ;	// FEATURE: the pad's keys the menus' (SetInputContext), as the Classic's MenuComportement sets them. Taken from the Classic 3.2.3.
 
 	SaveTimer() ;
 
@@ -671,7 +741,12 @@ void	MenuComportement()
 			HQR_Get( HQR_Anims, TabAnim[Comportement] ),
 			Ptr3do ) ;
 
-	while( (Fire & F_CTRL) OR ((Key>=K_F1) AND (Key<=K_F4)) )
+	/*
+	 * FEATURE: with GamePad the menu shows while its keys are held as the
+	 * Classic's inputs, its own and the behaviours' (ComportementHeld).
+	 * Taken from the Classic 3.2.3.
+	 */
+	while( (Fire & F_CTRL) OR ComportementHeld() )
 	{
 #ifdef	DEBUG_TOOLS
 		CheckSavePcx() ;
@@ -745,6 +820,7 @@ void	MenuComportement()
 #endif
 
 	RestoreTimer() ;
+	SetInputContext( 0 ) ;
 }
 
 /*══════════════════════════════════════════════════════════════════════════*
@@ -870,6 +946,7 @@ void	Inventory()
 	WORD	oldselect ;
 	WORD	memoalphalight, memobetalight ;
 	LONG	memoflagspeak ;
+	SetInputContext( 1 ) ;	// FEATURE: the pad's keys the menus' (SetInputContext), as the Classic's Inventory sets them. Taken from the Classic 3.2.3.
 
 	CopyScreen( Log, Screen ) ;
 
@@ -892,7 +969,8 @@ void	Inventory()
 	TestCoulDial( 4 ) ;
 	InitDialWindow() ;
 
-	while( Key != K_ESC )
+	/* FEATURE: TestKeyEsc, Escape or with GamePad the Classic's Menus input. Taken from the Classic 3.2.3. */
+	while( NotKeyEsc() )
 	{
 #ifdef	DEBUG_TOOLS
 		CheckSavePcx() ;
@@ -904,15 +982,30 @@ void	Inventory()
 			MyJoy = Joy ;
 			MyFire = Fire ;
 			MyKey = Key ;
+#ifdef	DOS
 			if( MyJoy OR Fire )	flag = 1 ;
+#else
+			/*
+			 * FEATURE: with GamePad a key held holds the frame's
+			 * keys back too until every key's release, as the
+			 * Classic's Inventory holds its Key (TLBA1C.exe
+			 * 0x4111f5), so that the pad's X, Backspace, turns the
+			 * text once a press. Taken from the Classic 3.2.3.
+			 */
+			if( MyJoy OR Fire OR (FlagGamePad AND MyKey) )	flag = 1 ;
+#endif
 		}
 		else
 		{
 			MyFire = MyJoy = MyKey = 0 ;
+#ifdef	DOS
 			if( !Joy AND !Fire )	flag = 0 ;
+#else
+			if( !Joy AND !Fire AND !(FlagGamePad AND Key) )	flag = 0 ;
+#endif
 		}
 
-		if( (MyKey == K_ESC) OR (MyFire&F_SHIFT) )
+		if( (MyKey == K_ESC) OR MenusHeld() OR (MyFire&F_SHIFT) )
 		{
 			break ;
 		}
@@ -980,7 +1073,7 @@ void	Inventory()
 			Vsync() ;
 		}
 
-		if( MyFire & F_SPACE )
+		if( MySpace() )	// FEATURE: with GamePad the pad's X, Backspace, too. Taken from the Classic 3.2.3.
 		{
 			if( dialstat == 2 )
 			{
@@ -1024,6 +1117,7 @@ void	Inventory()
 	InitDial( START_FILE_ISLAND+Island ) ;
 
 	while( Key OR Fire ) idle() ;
+	SetInputContext( 0 ) ;
 }
 /*══════════════════════════════════════════════════════════════════════════*
     █▀▀▀▀ █▀▀▀█ █   █ ██▄ █ █▀▀▀▄       █▀▀▀█ █▀▀█      █ █▀▀▀▀ █▀▀▀▀ ▀▀█▀▀
@@ -1049,8 +1143,14 @@ void	DoFoundObj( WORD numobj )
 	LONG	memoflagspeak ;
 	LONG	speakfromcd  ;
 	LONG	memotimersystem ;
+	SetInputContext( 1 ) ;	// FEATURE: the pad's keys the menus' (SetInputContext), as the Classic's DoFoundObj sets them. Taken from the Classic 3.2.3.
 
 	ptrobj = &ListObjet[NUM_PERSO] ;
+
+#ifndef	DOS
+	/* FEATURE: the behaviour's name taken off, as the Classic's DoFoundObj takes it off. Taken from the Classic 3.2.3. */
+	ClearIncrustComportement() ;
+#endif
 
 	// reaff scene recentree sans twinkel
 
@@ -1257,13 +1357,14 @@ argexit:
 
 #ifdef	CDROM
 
+	/* FEATURE: TestKeyEsc, Escape or with GamePad the Classic's Menus input. Taken from the Classic 3.2.3. */
 	if( speakfromcd )
 	{
-		while( TestSpeakFromCD() AND (Key != K_ESC) ) idle() ;
+		while( TestSpeakFromCD() AND NotKeyEsc() ) idle() ;
 	}
 	else
 	{
-		while( TestSpeak() AND (Key != K_ESC) ) idle() ;
+		while( TestSpeak() AND NotKeyEsc() ) idle() ;
 	}
 	StopSpeak() ;
 #endif
@@ -1272,7 +1373,7 @@ argexit:
 	InitDial( START_FILE_ISLAND+Island ) ;
 
 #ifdef	FIXES
-	while( Key == K_ESC ) idle() ;
+	while( TestKeyEsc() ) idle() ;
 
 	/*
 	 * FIXED: LBA.EXE goes back to the game with the key that closed
@@ -1285,6 +1386,7 @@ argexit:
 #else
 	while( Key == K_ESC ) ;
 #endif
+	SetInputContext( 0 ) ;
 }
 
 /*══════════════════════════════════════════════════════════════════════════*/
@@ -1772,6 +1874,32 @@ void	LoadGame()
 
 /*──────────────────────────────────────────────────────────────────────────*/
 
+#ifndef	DOS
+/*
+ * FEATURE: the letter picker of the name's editor, with GamePad: the
+ * letters it steps through, TLBA2C.exe 0x855750, the space first, and
+ * the letter it shows after the name, 0x87d488, where the cursor
+ * blinks, 0 or the space for the cursor. Taken from the LBA2 Classic
+ * 3.2.4.
+ */
+static	char	PickLetters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$&-._" ;
+static	char	PickLetter ;
+
+#define	NB_PICK_LETTERS	(LONG)(sizeof(PickLetters)-1)
+
+/* GetLetterIndex is TLBA2C.exe 0x461090: the place of c among the picker's letters, 0 where it is none of them. */
+static	LONG	GetLetterIndex( char c )
+{
+	LONG	n ;
+
+	for( n=0; n<NB_PICK_LETTERS; n++ )
+	{
+		if( PickLetters[n]==c )	return n ;
+	}
+	return 0 ;
+}
+#endif
+
 void	DrawOneString( WORD x, WORD y, UBYTE *playername, WORD draw )
 {
 	WORD	x2, x0,y0,x1,y1 ;
@@ -1821,7 +1949,16 @@ void	DrawOneString( WORD x, WORD y, UBYTE *playername, WORD draw )
 	 * FEATURE: the cursor of the name typed, which LBA2 draws as a sprite
 	 * of its own sprite file, a bar here. Taken from LBA2.
 	 */
-	if( CursorActif )	Box( CursorX+4, CursorY-16, CursorX+6, CursorY+14, COUL_TEXT_MENU ) ;
+	if( CursorActif )
+	{
+		/*
+		 * FEATURE: the picker's letter after the name where the
+		 * cursor blinks, as TLBA2C.exe's DrawOneString (0x460290)
+		 * draws it. Taken from the LBA2 Classic 3.2.4.
+		 */
+		if( !PickLetter OR PickLetter==' ' )	Box( CursorX+4, CursorY-16, CursorX+6, CursorY+14, COUL_TEXT_MENU ) ;
+		else	CarFont( x + SizeFont( playername )/2, y-18, PickLetter ) ;
+	}
 #endif
 
 	// flip
@@ -2003,6 +2140,10 @@ WORD	InputPlayerName( WORD nummess, UBYTE *name )
 	WORD	car = 0 ;
 	WORD	retval = FALSE ;
 	UBYTE	incar ;
+#ifndef	DOS
+	LONG	gridkey = 0 ;	// GridInput's key and the time of its next repeat
+	ULONG	gridtimer = 0 ;
+#endif
 
 #ifndef	DOS
 	/*
@@ -2016,6 +2157,9 @@ WORD	InputPlayerName( WORD nummess, UBYTE *name )
 		UBYTE	memoplayername[MAX_SIZE_PLAYER_NAME+1] ;
 		WORD	x, y ;
 		LONG	akey ;
+		LONG	editkey = 0 ;	// EditInput's key taken and the time of its next repeat
+		ULONG	edittimer = 0 ;
+		LONG	pick = 0 ;	// the picker's letter's place
 		ULONG	timeraff, timernoaff ;
 
 		while( Key OR Fire ) idle() ;
@@ -2023,6 +2167,11 @@ WORD	InputPlayerName( WORD nummess, UBYTE *name )
 		memoasciimode = AsciiMode ;
 		AsciiMode = TRUE ;
 		while( GetAscii() ) ;
+		/*
+		 * FEATURE: the picker on its first letter, the space, with
+		 * GamePad. Taken from the LBA2 Classic 3.2.4.
+		 */
+		PickLetter = FlagGamePad ? PickLetters[0] : 0 ;
 
 		strcpy( memoplayername, name ) ;
 		/*
@@ -2081,8 +2230,60 @@ WORD	InputPlayerName( WORD nummess, UBYTE *name )
 			do
 			{
 			akey = GetAscii() ;
+			/*
+			 * FEATURE: with GamePad the pad's Return, Escape and
+			 * Backspace, which make no word of the BIOS's, and the Menus
+			 * input as Escape (EditInput). The port's own.
+			 */
+			if( FlagGamePad )	akey = EditInput( akey, &editkey, &edittimer ) ;
 
-			if( !IsValidChar(akey) )	akey = 0 ;
+			/*
+			 * FEATURE: with GamePad, the picker of TLBA2C.exe's
+			 * InputPlayerName (0x461230): Up and Down step its letter,
+			 * Right types it, and so does Return while it shows one,
+			 * Backspace hiding it. Taken from the LBA2 Classic 3.2.4.
+			 *
+			 * FIXED: the Classic takes the arrows' virtual keys among
+			 * the typed characters, so that the keyboard's %, &, ' and
+			 * ( act as Left, Up, Right and Down. The picker reads the
+			 * arrows by their BIOS's words, and the four are typed.
+			 *
+			 * FIXED: the Classic's Right types the picker's letter
+			 * while Backspace hides it, a 0 that leaves the name's
+			 * width as it was and its length one more, so that the
+			 * letters typed after it run past PlayerName. Right types
+			 * a letter shown alone, and the picker's typing stops at
+			 * the name's bytes.
+			 */
+			if( FlagGamePad AND !(akey&0xFF) AND (akey==A_UP OR akey==A_DOWN OR akey==A_RIGHT OR akey==A_LEFT) )
+			{
+				if( akey==A_UP )
+				{
+					pick = pick+1<NB_PICK_LETTERS ? pick+1 : 0 ;
+					PickLetter = PickLetters[pick] ;
+					continue ;
+				}
+				if( akey==A_DOWN )
+				{
+					pick-- ;
+					if( pick<0 )	pick = NB_PICK_LETTERS-1 ;
+					PickLetter = PickLetters[pick] ;
+					continue ;
+				}
+				if( akey==A_RIGHT )
+				{
+					if( PickLetter AND x<550 AND len<MAX_SIZE_PLAYER_NAME AND (len>0 OR pick) )
+					{
+						PlayerName[len++] = PickLetter ;
+						PlayerName[len] = '\0' ;
+						x = 320+SizeFont(PlayerName)/2 ;
+						pick = 0 ;
+						PickLetter = PickLetters[0] ;
+					}
+					continue ;
+				}
+			}
+			else if( !IsValidChar(akey) )	akey = 0 ;
 
 			switch( akey )
 			{
@@ -2093,6 +2294,22 @@ WORD	InputPlayerName( WORD nummess, UBYTE *name )
 					break ;
 
 				case A_RETURN:
+					/*
+					 * FEATURE: Return types the picker's letter while
+					 * it shows one. Taken from the LBA2 Classic 3.2.4.
+					 */
+					if( PickLetter AND PickLetter!=' ' )
+					{
+						if( x<550 AND len<MAX_SIZE_PLAYER_NAME AND (len>0 OR pick) )
+						{
+							PlayerName[len++] = PickLetter ;
+							PlayerName[len] = '\0' ;
+							x = 320+SizeFont(PlayerName)/2 ;
+							pick = 0 ;
+							PickLetter = PickLetters[0] ;
+						}
+						break ;
+					}
 					if( strcmp(PlayerName,"")
 					AND ((FindPlayerFile()==FALSE)
 					OR (!strcmp(PlayerName,memoplayername))) )
@@ -2114,6 +2331,16 @@ WORD	InputPlayerName( WORD nummess, UBYTE *name )
 					{
 						PlayerName[--len] = '\0' ;
 						flag = 1 ;
+						/*
+						 * FEATURE: the picker hidden, the cursor in its
+						 * place, with GamePad. Taken from the LBA2
+						 * Classic 3.2.4.
+						 */
+						if( FlagGamePad )
+						{
+							PickLetter = 0 ;
+							pick = GetLetterIndex( 0 ) ;
+						}
 					}
 					break ;
 
@@ -2133,6 +2360,15 @@ WORD	InputPlayerName( WORD nummess, UBYTE *name )
 						PlayerName[len++] = (char)akey ;
 						PlayerName[len] = '\0' ;
 						x = 320+SizeFont(PlayerName)/2 ;
+						/*
+						 * FEATURE: the picker back on the space, with
+						 * GamePad. Taken from the LBA2 Classic 3.2.4.
+						 */
+						if( FlagGamePad )
+						{
+							pick = 0 ;
+							PickLetter = PickLetters[0] ;
+						}
 					}
 					break ;
 			}// end_switch
@@ -2173,7 +2409,8 @@ try_again:
 
 	while( GetAscii() != 0 ) ;
 
-	while( Key != K_ESC )
+	/* FEATURE: TestKeyEsc, Escape or with GamePad the Classic's Menus input. Taken from the Classic 3.2.3. */
+	while( NotKeyEsc() )
 	{
 #ifdef	DEBUG_TOOLS
 		CheckSavePcx() ;
@@ -2184,6 +2421,15 @@ try_again:
 		MyKey = Key ;
 		MyJoy = Joy ;
 		MyFire = Fire ;
+#ifndef	DOS
+		/*
+		 * FEATURE: with GamePad the grid's keys read as the Classic's
+		 * InputPlayerName reads them (TLBA1C.exe 0x4123f0), by their
+		 * virtual keys, the pad's too (GridInput). Taken from the
+		 * Classic 3.2.3.
+		 */
+		if( FlagGamePad )	car = GridInput( car, &gridkey, &gridtimer ) ;
+#endif
 
 		///////////////
 
@@ -2683,6 +2929,48 @@ WORD	ChoosePlayerName( WORD mess, WORD flagflip, WORD flagnew )
 				mykey = Key ;
 				myjoy = Joy ;
 				myfire = Fire ;
+				/*
+				 * FEATURE: the list's Escape, the menus' (TestMenuEsc):
+				 * with GamePad the Menus input, without it F10, as
+				 * LBA2's list leaves on Escape or its Menus input.
+				 * Taken from LBA2.
+				 */
+				if( TestMenuEsc() )	mykey = K_ESC ;
+				/*
+				 * FEATURE: with GamePad LBA2's keys of its list, the
+				 * virtual keys of its Windows build (GAMEMENU.CPP):
+				 * Page Down and Page Up a page, Home the first save
+				 * and End the last, as the 1994 keyboard's diagonals
+				 * give them, and Delete the deletion, as Del gives it.
+				 * Taken from LBA2.
+				 */
+				if( FlagGamePad )
+				{
+					if( KeyVk == VK_NEXT )		myjoy = J_DOWN|J_RIGHT ;
+					else if( KeyVk == VK_PRIOR )	myjoy = J_UP|J_RIGHT ;
+					else if( KeyVk == VK_HOME )	myjoy = J_UP|J_LEFT ;
+					else if( KeyVk == VK_END )	myjoy = J_DOWN|J_LEFT ;
+					else if( KeyVk == VK_DELETE )	myfire |= F_SUPPR ;
+					/*
+					 * FEATURE: the pad's LB and RB, Ctrl and Alt
+					 * in its menus' table, a page up and down in
+					 * the place of a choice. The port's own.
+					 */
+					else if( KeyVk == VK_LCONTROL AND (PadButtons & 1<<9) )
+						myjoy = J_UP|J_RIGHT ;
+					else if( KeyVk == VK_LMENU AND (PadButtons & 1<<10) )
+						myjoy = J_DOWN|J_RIGHT ;
+					/*
+					 * FIXED: a shoulder kept its Fire bit where KeyVk
+					 * named another key, the last pressed or none
+					 * after a release, so that LB pressed with RB
+					 * held, or a shoulder held as another key went,
+					 * chose the save under the cursor. The bits go by
+					 * the buttons held.
+					 */
+					if( PadButtons & 1<<9 )		myfire &= ~F_CTRL ;
+					if( PadButtons & 1<<10 )	myfire &= ~F_ALT ;
+				}
 			}
 
 			DrawOneString( 320, ys, ptrlist[select], draw ) ;
@@ -3018,7 +3306,8 @@ WORD	ChoosePlayerName( WORD mess, WORD flagflip, WORD flagnew )
 
 	DrawSingleString( 320, 40, (UBYTE*)GetMultiText( mess,string ) ) ;
 
-	while( Key != K_ESC )
+	/* FEATURE: TestKeyEsc, Escape or with GamePad the Classic's Menus input. Taken from the Classic 3.2.3. */
+	while( NotKeyEsc() )
 	{
 		if( flag == 1 )
 		{
@@ -3237,6 +3526,12 @@ void	DrawGameMenu( UWORD *ptrmenu, WORD justone )
 
 	nb = *ptrmenu++ ;
 
+#ifndef	DOS
+	// FEATURE: a page of nine 46 lines high and 4 apart, which 480 lines hold. The port's own, as LBA2's port lays out its page of nine.
+	MenuHeight = nb>8 ? 46 : 50 ;
+	MenuSpace = nb>8 ? 4 : 6 ;
+#endif
+
 	y = *ptrmenu++ ;
 
 	ptrmenu++ ;	// dial num
@@ -3270,6 +3565,10 @@ void	DrawGameMenu( UWORD *ptrmenu, WORD justone )
 		y += HAUTEUR_STANDARD + MENU_SPACE ;
 	}
 
+#ifndef	DOS
+	MenuHeight = 50 ;
+	MenuSpace = 6 ;
+#endif
 	if( nb == 0 )	idle() ;
 }
 
@@ -3314,6 +3613,48 @@ UWORD	GetEscMenuEntry( UWORD *ptrmenu )
 }
 
 /*──────────────────────────────────────────────────────────────────────────*/
+/*
+ * FEATURE: a menu's Escape: Escape, with GamePad the Classic's Menus
+ * input (TestKeyEsc), and without it F10, LBA2's Menus input in its
+ * own keys, as LBA2's DoGameMenu takes Escape or that input. Taken from
+ * LBA2.
+ */
+WORD	TestMenuEsc( void )
+{
+	return TestKeyEsc() OR (!FlagGamePad AND (Key == K_F10)) ;
+}
+
+/*──────────────────────────────────────────────────────────────────────────*/
+/*
+ * FEATURE: DelMenuEntry takes the entry of text num out of a menu, the
+ * entries after it moved up, and the word of the entry Escape picks
+ * with them, its number moved too, or 0xFFFF where its entry goes. The
+ * port's own.
+ */
+void	DelMenuEntry( UWORD *ptrmenu, UWORD num )
+{
+	LONG	n, k ;
+	UWORD	*esc ;
+
+	for( n=4; n<4+2*ptrmenu[1]; n+=2 )
+	{
+		if( ptrmenu[n+1] == num )
+		{
+			k = (n-4)/2 ;
+			for( ; n<4+2*ptrmenu[1]-1; n++ )
+			{
+				ptrmenu[n] = ptrmenu[n+2] ;
+			}
+			ptrmenu[1]-- ;
+			esc = &ptrmenu[4+2*ptrmenu[1]] ;
+			if( *esc == k )			*esc = 0xFFFF ;
+			else if( (*esc != 0xFFFF) AND (*esc > k) )	(*esc)-- ;
+			break ;
+		}
+	}
+}
+
+/*──────────────────────────────────────────────────────────────────────────*/
 #endif
 
 WORD	DoGameMenu( UWORD *ptrmenu )
@@ -3337,14 +3678,22 @@ WORD	DoGameMenu( UWORD *ptrmenu )
 
 #ifndef	DOS
 	/*
-	 * FEATURE: with SaveAnywhere, a question's menu takes the answer
-	 * Escape picks from after its answers, and waits for the keys held
-	 * at its start to be released. Taken from the Classic 3.2.3.
+	 * FEATURE: with SaveAnywhere a question's menu, and with GamePad on
+	 * and SaveAnywhere off every menu, takes the entry Escape picks from
+	 * after its entries, and waits for the keys held at its start to be
+	 * released. Taken from the Classic 3.2.3.
 	 */
-	if( FlagSaveAnywhere AND (ptrmenu == GameChoiceMenu) )
+	if( (FlagSaveAnywhere AND (ptrmenu == GameChoiceMenu))
+	OR  (FlagGamePad AND !FlagSaveAnywhere) )
 	{
 		escentry = GetEscMenuEntry( ptrmenu ) ;
-		while( Key OR Joy ) idle() ;
+		/*
+		 * FIXED: the Menus input bound to a key that gives no Key,
+		 * Pause, Print Screen, the menu's key or F13 to F24, passed
+		 * this wait, and a menu it opened took it as Escape at once.
+		 * Its release is waited for too.
+		 */
+		while( Key OR Joy OR TestMenuEsc() ) idle() ;
 	}
 #endif
 
@@ -3365,11 +3714,12 @@ WORD	DoGameMenu( UWORD *ptrmenu )
 
 #ifndef	DOS
 		/*
-		 * FEATURE: Escape makes that answer the selection, drawn as
-		 * chosen once the keys are released, then gives it. Taken from
-		 * the Classic 3.2.3.
+		 * FEATURE: Escape, with GamePad the Menus input and without
+		 * it F10 (TestMenuEsc), makes that answer the selection, drawn
+		 * as chosen once the keys are released, then gives it. Taken
+		 * from the Classic 3.2.3.
 		 */
-		if( (Key == K_ESC) AND (escentry != 0xFFFF) )
+		if( TestMenuEsc() AND (escentry != 0xFFFF) )
 		{
 			selected = escentry ;
 			flag = 1 ;
@@ -3414,6 +3764,14 @@ WORD	DoGameMenu( UWORD *ptrmenu )
 		}
 
 		MyJoy = Joy ;
+#ifndef	DOS
+		/*
+		 * FIXED: an arrow held in the pass Escape is taken in moved the
+		 * selection from its entry, and the menu gave the entry beside
+		 * it. The arrows go in that pass.
+		 */
+		if( flagesc )	MyJoy = 0 ;
+#endif
 
 		if( MyJoy & J_DOWN )
 		{
@@ -3606,6 +3964,16 @@ WORD	DoGameMenu( UWORD *ptrmenu )
 #endif
 			while( Joy OR Fire OR Key )
 				DrawGameMenu( ptrmenu, TRUE ) ;
+#ifndef	DOS
+			/*
+			 * FIXED: the Menus input bound to a key that gives no Key
+			 * passed this wait, so that the menu gave Escape's entry
+			 * while it was held, and play opened the menu again at its
+			 * next frame. Its release is waited for too.
+			 */
+			while( TestMenuEsc() )
+				DrawGameMenu( ptrmenu, TRUE ) ;
+#endif
 			flag = 0 ;
 		}
 		else
@@ -3663,15 +4031,22 @@ WORD	DoGameMenu( UWORD *ptrmenu )
 		if( flagesc )	return ptrmenu[4 + 1 + selected*2] ; // <ESC>
 
 		/*
-		 * FEATURE: with SaveAnywhere, Escape gives 1000 in every menu
-		 * but a question's, which each menu takes as its way back, the
-		 * main menu going on with the game in play, or selecting Quit
-		 * with none. Taken from LBA2.
+		 * FEATURE: with SaveAnywhere, Escape (TestMenuEsc) gives 1000
+		 * in every menu but a question's, which each menu takes as its
+		 * way back, the main menu going on with the game in play, or
+		 * selecting Quit with none. Taken from LBA2.
 		 */
 		if( FlagSaveAnywhere
 		AND (ptrmenu != GameChoiceMenu)
-		AND (Key == K_ESC) )
+		AND TestMenuEsc() )
 		{
+			/*
+			 * FIXED: Escape's 1000 went back while the Menus input bound
+			 * to a key that gives no Key was held, which the caller's
+			 * wait for the keys passed, and play opened the menu again
+			 * at its next frame. Its release is waited for.
+			 */
+			while( (Key == 0) AND TestMenuEsc() ) idle() ;
 			return 1000 ;
 		}
 #endif
@@ -3711,12 +4086,18 @@ void	ChangeTextLanguage( LONG n )
 	memoflagspeak = FlagSpeak ;
 	FlagSpeak = FALSE ;
 	InitDial( 0 ) ;
+	/*
+	 * FEATURE: with GamePad the behaviours' names read again in the
+	 * language, as the Classic's ChangeTextLanguage reads them. Taken
+	 * from the Classic 3.2.3.
+	 */
+	if( FlagGamePad )	InitComportementNames() ;
 	FlagSpeak = memoflagspeak ;
 
 	/*
 	 * FEATURE: PleaseWait, the voices' transfer's title, read again in
-	 * the language, where the Classic reads again its behaviours' names,
-	 * which it shows in play. The port's own.
+	 * the language, as the Classic reads again its behaviours' names.
+	 * The port's own.
 	 */
 	GetMultiText( 49, PleaseWait ) ;
 
@@ -4054,6 +4435,17 @@ LONG	OptionsMenu()
 				LanguageOptions() ;
 				break ;
 
+			/*
+			 * FEATURE: Controls opens the controls' menu, as the
+			 * Classic's option menu opens it. Taken from the Classic
+			 * 3.2.3.
+			 */
+			case 0x1005:	// Controls
+				CopyScreen( Screen, Log ) ;
+				Flip() ;
+				ControlsOptions() ;
+				break ;
+
 			case 0x1008:	// Fullscreen display: ON
 			case 0x1009:	// Fullscreen display: OFF
 				WriteFullScreen() ;
@@ -4310,6 +4702,38 @@ void	SavedGameManagement()
 
 /*──────────────────────────────────────────────────────────────────────────*/
 
+#ifndef	DOS
+/*
+ * FEATURE: ControlsOptions is TLBA1C.exe 0x4138b0: the controls' menu,
+ * each entry opening its page, the first and with SaveAnywhere Escape
+ * going back. Taken from the Classic 3.2.3.
+ */
+LONG	ControlsOptions()
+{
+	CopyScreen( Log, Screen ) ;
+	while( TRUE )
+	{
+		idle() ;
+		switch( DoGameMenu( GameControlsMenu ) )
+		{
+			case 26:
+			case 1000: // FEATURE: with SaveAnywhere, Escape, as LBA2's menus take it. Taken from LBA2.
+				CopyScreen( Screen, Log ) ;
+				Flip() ;
+				return FALSE ;
+
+			case 0x1006:
+				ControlsMenu( 0 ) ;
+				break ;
+
+			case 0x1007:
+				ControlsMenu( 1 ) ;
+				break ;
+		}
+	}
+}
+#endif
+/*──────────────────────────────────────────────────────────────────────────*/
 void	AdvancedOptions()
 {
 	WORD select ;
@@ -4528,6 +4952,7 @@ LONG	MainGameMenu()
 		{
 			if( gogame )
 			{
+				SetInputContext( 0 ) ;	// FEATURE: the pad's keys play's, as the Classic's MainGameMenu sets them. Taken from the Classic 3.2.3.
 				ret = MainLoop() ;
 
 				switch( ret )
@@ -4560,6 +4985,7 @@ LONG	MainGameMenu()
 						EscTimer = 0 ;
 						break ;
 				}
+				SetInputContext( 1 ) ;
 
 				CopyScreen( Log, Screen ) ;
 				gogame = FALSE ;
@@ -4586,6 +5012,13 @@ LONG	MainGameMenu()
 			// la palette normale sous le menu, comme LBA2
 			if( FlagPalettePcx )	Palette( PtrPal ) ;
 
+			/*
+			 * FIXED: TLBA1C.exe's main menu takes the pad's keys of the
+			 * context it opens in, play's after the introduction's movie,
+			 * which PlayAnimFla leaves there: the cross presses J and M on
+			 * it, A W and B Return. The menu takes the menus' keys.
+			 */
+			SetInputContext( 1 ) ;
 			select = DoGameMenu( GameMainMenu ) ;
 			switch( select )	// num mess
 			{
@@ -4722,6 +5155,13 @@ LONG	MainGameMenu()
 
 		GetMultiText( 49, PleaseWait ) ;
 
+		/*
+		 * FIXED: TLBA1C.exe's main menu takes the pad's keys of the
+		 * context it opens in, play's after the introduction's movie,
+		 * which PlayAnimFla leaves there: the cross presses J and M on
+		 * it, A W and B Return. The menu takes the menus' keys.
+		 */
+		SetInputContext( 1 ) ;
 		select = DoGameMenu( GameMainMenu ) ;
 		switch( select )	// num mess
 		{
@@ -4757,6 +5197,7 @@ LONG	MainGameMenu()
 				}
 				while( FileSize( GamePathname ) != 0 ) ;
 
+				SetInputContext( 0 ) ;	// FEATURE: the pad's keys play's, as the Classic's MainGameMenu sets them. Taken from the Classic 3.2.3.
 				InitGame( 1, 0 ) ;
 				Introduction() ;
 				if( MainLoop() )
@@ -4782,6 +5223,7 @@ LONG	MainGameMenu()
 #endif
 #endif
 				}
+				SetInputContext( 1 ) ;
 
 				CopyScreen( Log, Screen ) ;
 				while( Key OR Fire ) idle() ; // provisoire
@@ -4795,6 +5237,7 @@ LONG	MainGameMenu()
 				if( !ChoosePlayerName( 21, FALSE, FALSE ) ) break ;
 #endif
 
+				SetInputContext( 0 ) ;	// FEATURE: the pad's keys play's, as the Classic's MainGameMenu sets them. Taken from the Classic 3.2.3.
 				InitGame( -1, 0 ) ;
 				Introduction() ;
 				if( MainLoop() )
@@ -4820,6 +5263,7 @@ LONG	MainGameMenu()
 #endif
 #endif
 				}
+				SetInputContext( 1 ) ;
 				CopyScreen( Log, Screen ) ;
 				while( Key OR Fire ) idle() ; // provisoire
 				break ;
@@ -4845,6 +5289,15 @@ LONG	QuitMenu()
 	LONG memoflagspeak ;
 
 	CopyScreen( Log, Screen ) ;
+#ifndef	DOS
+	/*
+	 * FEATURE: the pad's inputs let go and its keys the menus'
+	 * (SetInputContext), as the Classic's QuitMenu sets them (TLBA1C.exe
+	 * 0x414172). Taken from the Classic 3.2.3.
+	 */
+	ClearInputs() ;
+#endif
+	SetInputContext( 1 ) ;
 #ifdef	FIXES
 	HQ_SaveSamples() ;	// les boucles mises de côté
 #else
@@ -4876,9 +5329,44 @@ LONG	QuitMenu()
 				while( Key OR Fire ) idle() ;
 				HQ_RestoreSamples() ;	// et reprises
 #endif
+#ifndef	DOS
+				/*
+				 * FEATURE: with GamePad the frame's keys and inputs taken
+				 * back before play's keys, as the Classic's QuitMenu takes
+				 * them (TLBA1C.exe 0x4141ee), so that an input held with
+				 * the menu's acts in no later part of the frame. Taken from
+				 * the Classic 3.2.3.
+				 */
+				if( FlagGamePad )
+				{
+					MyKey = 0 ;
+					KeyVk = 0 ;
+					MyActions = 0 ;
+				}
+#endif
+				SetInputContext( 0 ) ;
 				return FALSE ;
 
+#ifndef	DOS
+			/*
+			 * FEATURE: with GamePad the Option menu opens the options in
+			 * play as F6 opens them, once its key is released, the
+			 * frame's keys and inputs taken back but the options', as the
+			 * Classic's QuitMenu calls InGameOptions (TLBA1C.exe 0x4141c0).
+			 * Taken from the Classic 3.2.3.
+			 */
+			case 23: // menu des options
+				while( Key OR Fire ) idle() ;
+				HQ_RestoreSamples() ;	// et reprises
+				MyKey = 0 ;
+				KeyVk = 0 ;
+				MyActions = I_OPTIONS ;
+				SetInputContext( 0 ) ;
+				return FALSE ;
+#endif
+
 			case 27: // abandonner
+				SetInputContext( 0 ) ;
 				return TRUE ;
 		}
 	}
@@ -4918,12 +5406,13 @@ void	GameAskChoice( WORD nummess )
 	GameChoiceMenu[1] = GameNbChoices ;
 #ifndef	DOS
 	/*
-	 * FEATURE: with SaveAnywhere, Escape picks the last answer, the one
-	 * that declines, and none in the four questions whose last answer
-	 * says something: the prison's and the library's two on Principal
-	 * Island, and Bab Lapi's in Funky Town. Taken from the Classic 3.2.3.
+	 * FEATURE: with SaveAnywhere or GamePad, Escape picks the last
+	 * answer, the one that declines, and none in the four questions
+	 * whose last answer says something: the prison's and the library's
+	 * two on Principal Island, and Bab Lapi's in Funky Town. Taken from
+	 * the Classic 3.2.3.
 	 */
-	if( FlagSaveAnywhere )
+	if( FlagSaveAnywhere OR FlagGamePad )
 	{
 		GameChoiceMenu[4+GameNbChoices*2] = GameNbChoices-1 ;
 
@@ -4981,14 +5470,26 @@ void	GameAskChoice( WORD nummess )
 		GameChoiceMenu[4+n*2+1] = GameListChoice[n] ;	// mess
 	}
 
+#ifndef	DOS
+	/*
+	 * FEATURE: the pad's inputs let go and its keys the menus'
+	 * (SetInputContext) for the question, play's for its answer's voice,
+	 * as the Classic's GameAskChoice sets them (TLBA1C.exe 0x414322 and
+	 * 0x414359). Taken from the Classic 3.2.3.
+	 */
+	ClearInputs() ;
+#endif
+	SetInputContext( 1 ) ;
 	MyDial( nummess ) ;
 	DoGameMenu( GameChoiceMenu ) ;
 	GameChoice = GameListChoice[GameChoiceMenu[0]] ; // ret num mess
+	SetInputContext( 0 ) ;
 
 #ifdef	CDROM
 	NumObjSpeak = NUM_PERSO ;
 	Speak( GameChoice ) ;
-	while( TestSpeak() AND (Key!=K_ESC) )	idle() ;// Wait until silence
+	/* FEATURE: TestKeyEsc, Escape or with GamePad the Classic's Menus input. Taken from the Classic 3.2.3. */
+	while( TestSpeak() AND NotKeyEsc() )	idle() ;// Wait until silence
 	StopSpeak() ;//	Security
 #endif
 }
@@ -5036,7 +5537,8 @@ void	GameOver()
 	chrono= TimerRef ;
 
 	SetClip(  x0, y0, x1, y1 ) ;
-	while( (Key != K_ESC) AND (TimerRef-chrono<=10*50) )
+	/* FEATURE: TestKeyEsc, Escape or with GamePad the Classic's Menus input. Taken from the Classic 3.2.3. */
+	while( NotKeyEsc() AND (TimerRef-chrono<=10*50) )
 	{
 		zoom = BoundRegleTrois( 40000, 3200, 10*50, TimerRef-chrono ) ;
 		beta = RegleTrois32( 1, 1024, 2*50, (TimerRef-chrono)%(2*50) ) ;
@@ -5055,7 +5557,7 @@ void	GameOver()
 	CopyBlockPhys( x0,y0, x1,y1 ) ;
 
 	chrono = TimerRef + 50 * 3 ;
-	while( (TimerRef < chrono) AND (Key!=K_ESC) ) idle() ;
+	while( (TimerRef < chrono) AND NotKeyEsc() ) idle() ;
 
 	UnSetClip() ;
 	Free( ptr3do ) ;

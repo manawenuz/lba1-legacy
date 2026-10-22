@@ -104,6 +104,7 @@ PORT=\
 	sys/xmidi.o\
 	sys/yamaha.o\
 	sys/cdimage.o\
+	sys/input.o\
 	sys/syskeys.o\
 
 OPL3=\
@@ -115,11 +116,12 @@ ARRAYS=\
 # The program's objects, the game's in their link order, and NEWOFILES,
 # those of the new C and the tests.
 OFILES=$(addprefix $(O)/,$(GAME) $(LIBS) $(NEW) $(CARRIED) $(PORT) $(OPL3) $(ARRAYS))
-NEWOFILES=$(addprefix $(O)/,$(NEW) $(CARRIED) $(filter-out test/scaletest.o,$(TESTS:%=test/%.o)))
+NEWOFILES=$(addprefix $(O)/,$(NEW) $(CARRIED) $(filter-out test/sdltest.o test/scaletest.o,$(TESTS:%=test/%.o)))
 
 # TESTS lists the unit tests.
 TESTS=\
 	emu8ktest\
+	inputtest\
 	cfgtest\
 	filestest\
 	syskeystest\
@@ -127,6 +129,7 @@ TESTS=\
 	clocktest\
 	cdimagetest\
 	miditest\
+	sdltest\
 	scaletest\
 
 # The unit tests' objects, each list the test's own first.
@@ -137,6 +140,20 @@ EMU8KTEST=\
 	sys/emu8k.o\
 	sys/emu8kfx.o\
 	sys/emu8ktab.o\
+
+# inputtest: the Classic's input, its keys' virtual keys and the inputs
+# its bindings give, read from lba.cfg (test/inputtest.c).
+INPUTTEST=\
+	test/inputtest.o\
+	lib386/lib_sys/def_file.o\
+	lib386/lib_sys/loadmall.o\
+	lib386/lib_sys/settings.o\
+	sources/input.o\
+	sys/compat.o\
+	sys/files.o\
+	sys/input.o\
+	sys/mem.o\
+	sys/cdimage.o\
 
 # cfgtest: lba.cfg's reading and writing, through the port's files, its
 # switches and LbaWin's settings.
@@ -203,6 +220,12 @@ MIDITEST=\
 SCALETEST=\
 	test/scaletest.o\
 
+# sdltest: sys/sdl.c held to what each of SDL's events must give, on
+# SDL's offscreen video and its virtual gamepads (test/sdltest.c).
+SDLTEST=\
+	test/sdltest.o\
+	sys/sdl.o\
+
 # all builds the game, lba.cfg beside it and the unit tests.
 all: $(O)/lba$(EXE) $(O)/lba.cfg $(DLL_$(OS)) $(TESTS:%=$(O)/%$(EXE))
 
@@ -259,6 +282,9 @@ LINK=$(COMPILE) $(LD) -o $@ $^
 $(O)/emu8ktest$(EXE): $(addprefix $(O)/,$(EMU8KTEST)) $(MANIFEST)
 	$(LINK) -lm
 
+$(O)/inputtest$(EXE): $(addprefix $(O)/,$(INPUTTEST)) $(MANIFEST)
+	$(LINK)
+
 $(O)/cfgtest$(EXE): $(addprefix $(O)/,$(CFGTEST)) $(MANIFEST)
 	$(LINK)
 
@@ -279,6 +305,9 @@ $(O)/cdimagetest$(EXE): $(addprefix $(O)/,$(CDIMAGETEST)) $(MANIFEST)
 
 $(O)/miditest$(EXE): $(addprefix $(O)/,$(MIDITEST)) $(MANIFEST)
 	$(LINK) -lm
+
+$(O)/sdltest$(EXE): $(addprefix $(O)/,$(SDLTEST)) $(MANIFEST) $(SDLLIBS_$(OS))
+	$(COMPILE) $(LD) -o $@ $(addprefix $(O)/,$(SDLTEST)) $(MANIFEST) $(SDLLIBS)
 
 $(O)/scaletest$(EXE): $(addprefix $(O)/,$(SCALETEST)) $(MANIFEST) $(SDLLIBS_$(OS))
 	$(COMPILE) $(LD) -o $@ $(addprefix $(O)/,$(SCALETEST)) $(MANIFEST) $(SDLLIBS)
@@ -328,8 +357,8 @@ $(NEWOFILES): $(O)/%.o: %.c
 	@mkdir -p $(@D)
 	$(COMPILE) $(CFLAGS) $(NEWFLAGS) -c -o $@ $<
 
-# scaletest reads SDL's headers.
-$(O)/test/scaletest.o: test/scaletest.c $(SDLDEP_$(OS))
+# sdltest and scaletest read SDL's headers.
+$(O)/test/sdltest.o $(O)/test/scaletest.o: $(O)/test/%.o: test/%.c $(SDLDEP_$(OS))
 	@mkdir -p $(@D)
 	$(COMPILE) $(CFLAGS) $(NEWFLAGS) $(SDLCFLAGS) -c -o $@ $<
 
