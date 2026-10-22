@@ -7,6 +7,15 @@
 #	oracle		LBA.EXE's functions against ours
 #	asmoracle	a DOS build's assembly against its translations into C
 #	asmoracle-asan	the same under AddressSanitizer
+#
+# The others give a module of a DOS build a model of the PC's hardware
+# (tools/oracle/pc.c) and hold it to the module of sys/ in its place:
+#
+#	keyoracle	the keyboard on the 8042 (sys/keyb.c)
+#	timeoracle	the timer on the PIT (sys/timer.c)
+#	vgaoracle	the screen on VESA and the VGA (sys/video.c)
+#	fileoracle	the files through DOS (sys/files.c)
+#	memoracle	the memory through DPMI (sys/mem.c)
 
 ORACLE=build/oracle
 # -Werror lies in ORACLECC: a build that gives a compiler of its own
@@ -20,6 +29,50 @@ ORACLESRC=\
 	tools/oracle/oracle.c\
 	sys/rand.c\
 	sys/qsort.c\
+
+KEYSRC=\
+	tools/oracle/keyoracle.c\
+	tools/oracle/pc.c\
+	tools/oracle/dll.c\
+	tools/oracle/abi.c\
+	sys/keyb.c\
+	lib386/lib_sys/expand.c\
+
+TIMESRC=\
+	tools/oracle/timeoracle.c\
+	tools/oracle/pc.c\
+	tools/oracle/dll.c\
+	tools/oracle/abi.c\
+	sys/timer.c\
+	lib386/lib_sys/expand.c\
+
+FILESRC=\
+	tools/oracle/fileoracle.c\
+	tools/oracle/dosfs.c\
+	tools/oracle/pc.c\
+	tools/oracle/dll.c\
+	tools/oracle/abi.c\
+	sys/files.c\
+	sys/compat.c\
+	lib386/lib_sys/expand.c\
+
+MEMSRC=\
+	tools/oracle/memoracle.c\
+	tools/oracle/pc.c\
+	tools/oracle/dll.c\
+	tools/oracle/abi.c\
+	sys/mem.c\
+	lib386/lib_sys/expand.c\
+
+VGASRC=\
+	tools/oracle/vgaoracle.c\
+	tools/oracle/pc.c\
+	tools/oracle/dll.c\
+	tools/oracle/abi.c\
+	sys/video.c\
+	sys/timer.c\
+	sources/mcga.c\
+	lib386/lib_sys/expand.c\
 
 ASMSRC=\
 	tools/oracle/asmoracle.c\
@@ -57,12 +110,14 @@ ASMSRC=\
 	lib386/lib_svga/s_fillv.c\
 	lib386/lib_svga/texture.c\
 
-# the headers the oracles read, the game's, those of sys/ and their own,
+# the headers the oracles read, the game's, the port's and their own,
 # so that a change of one builds every oracle again
 ORACLEHDR=$(wildcard sources/*.h sources/*.def sys/*.h lib386/*/*.h tools/oracle/*.h)
 
 # oracles builds the oracles.
-oracles: $(ORACLE)/oracle $(ORACLE)/asmoracle
+oracles: $(ORACLE)/oracle $(ORACLE)/keyoracle $(ORACLE)/timeoracle\
+	$(ORACLE)/vgaoracle $(ORACLE)/fileoracle $(ORACLE)/memoracle\
+	$(ORACLE)/asmoracle
 
 # asan builds asmoracle-asan.
 asan: $(ORACLE)/asmoracle-asan
@@ -70,6 +125,26 @@ asan: $(ORACLE)/asmoracle-asan
 $(ORACLE)/oracle: $(ORACLESRC) $(ORACLEHDR)
 	@mkdir -p $(@D)
 	$(ORACLECC) $(ORACLECFLAGS) $(ORACLELDFLAGS) -o $@ $(ORACLESRC)
+
+$(ORACLE)/keyoracle: $(KEYSRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(KEYSRC)
+
+$(ORACLE)/timeoracle: $(TIMESRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(TIMESRC)
+
+$(ORACLE)/vgaoracle: $(VGASRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(VGASRC)
+
+$(ORACLE)/fileoracle: $(FILESRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(FILESRC)
+
+$(ORACLE)/memoracle: $(MEMSRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(MEMSRC)
 
 # asmoracle's objects apart, so that a change of one file, a mutant's,
 # compiles that file alone

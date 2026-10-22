@@ -244,6 +244,12 @@ test: all oracles
 	$(ORACLE)/oracle $(O)/lba0.elf $(O)/lba0.sym
 	$(ORACLE)/asmoracle $(O)/lba0.elf $(O)/lba0.sym
 	$(ORACLE)/asmoracle $(O)/lba0.elf $(O)/lba0.sym fixes
+	mkdir -p $(O)/run/fileoracle
+	$(ORACLE)/keyoracle $(O)/lba0.elf $(O)/lba0.sym
+	$(ORACLE)/timeoracle $(O)/lba0.elf $(O)/lba0.sym
+	$(ORACLE)/vgaoracle $(O)/lba0.elf $(O)/lba0.sym
+	$(ORACLE)/fileoracle -d $(O)/run/fileoracle $(O)/lba0.elf $(O)/lba0.sym
+	$(ORACLE)/memoracle $(O)/lba0.elf $(O)/lba0.sym
 	dos/nodata -g $(DOS4GW) -x $(PROGRAM)
 
 # check, with the fixes: lint and test, then asmoracle on the game's
@@ -253,11 +259,13 @@ check: lint test
 		{ echo "make: no $(GAMEDIR): check runs on the game's files" >&2; exit 1; }
 	$(ORACLE)/asmoracle -g $(GAMEDIR) $(O)/lba0.elf $(O)/lba0.sym
 else
-# test, LBA.EXE's code: the build's sums, and the oracle whose cases
-# hold it as they hold the fixes, the run-time's, then its run to No CD.
+# test, LBA.EXE's code: the build's sums, and the oracles whose cases
+# hold it as they hold the fixes: the run-time's and the memory's, then
+# its run to No CD.
 test: all oracles
 	diff dos/$(CC).sums $(O)/lba0.sums
 	$(ORACLE)/oracle $(O)/lba0.elf $(O)/lba0.sym
+	$(ORACLE)/memoracle $(O)/lba0.elf $(O)/lba0.sym
 	dos/nodata -g $(DOS4GW) -x $(PROGRAM)
 
 # check, LBA.EXE's code: lint and test.

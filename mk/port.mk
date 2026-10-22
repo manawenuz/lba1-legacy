@@ -1,0 +1,247 @@
+# port.mk builds the game on SDL3 with gcc or clang, for the target that
+# OS and ARCH name: the 1994 game's modules in C (GAME, LIBS and NEW,
+# its assembly in their translations) and sys/'s, which stand for DOS,
+# the PC and the CD's drivers on SDL3. The new C compiles with every
+# warning an error, the old with sys/compat.h read first and its
+# warnings off. Each Windows program links sys/lba.manifest, through
+# sys/lba.rc, which makes its code page UTF-8, the code page of the
+# paths SDL gives.
+
+# The compiler's command. gcc and clang take the processor as a flag on
+# Linux, which a compiler for another refuses, and for 386 64-bit files
+# and times in the C library's calls: stat refuses a file numbered past
+# 32 bits, as a large disk numbers some. mingw-w64 names the
+# architecture in the command, which CROSS= leaves to the shell's own
+# tools on Windows itself (MSYS2's UCRT64). AddressSanitizer looks for
+# no leak: the game and the libraries SDL loads keep memory to their
+# end.
+MINGW_386=i686-w64-mingw32
+MINGW_amd64=x86_64-w64-mingw32
+CROSS_windows=$(MINGW_$(ARCH))-
+CROSS=$(CROSS_$(OS))
+M_linux_386=-m32 -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64
+M_linux_amd64=-march=x86-64
+SANITIZE_ubsan=-fsanitize=undefined -fno-sanitize-recover=undefined
+SANITIZE_asan=-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
+export ASAN_OPTIONS?=detect_leaks=0
+COMPILE=$(CROSS)$(CC) $(M_$(OS)_$(ARCH)) $(WARN_$(CC)) $(SANITIZE_$(SANITIZE))
+
+# pkg-config finds SDL3: a Linux target the system's, the 32-bit one for
+# 386 on a 64-bit Linux, and a Windows target the one make fetch unpacks
+# into SDLDIR, whose stamp the objects that read its headers name, and
+# SDL3.dll. A Windows program links SDL3's import library copied into
+# the build's directory: GNU ld orders a PE's imports by the paths of
+# their libraries, and this path, relative to the tree, gives the
+# program the same bytes wherever the tree and SDLDIR lie.
+PKG_CONFIG_linux_386=PKG_CONFIG_LIBDIR=/usr/lib/pkgconfig:/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig pkg-config
+PKG_CONFIG_linux_amd64=pkg-config
+PKG_CONFIG_windows_386=PKG_CONFIG_LIBDIR=$(SDLDIR)/$(MINGW_386)/lib/pkgconfig pkg-config
+PKG_CONFIG_windows_amd64=PKG_CONFIG_LIBDIR=$(SDLDIR)/$(MINGW_amd64)/lib/pkgconfig pkg-config
+PKG_CONFIG=$(PKG_CONFIG_$(OS)_$(ARCH))
+SDLDEP_windows=$(SDL_OK)
+SDLCFLAGS=$(shell $(PKG_CONFIG) --cflags sdl3)
+SDLLIBS_windows=$(O)/libSDL3.dll.a
+SDLLIBS=$(or $(SDLLIBS_$(OS)),$(shell $(PKG_CONFIG) --libs sdl3))
+
+# The flags. Every compile writes the headers it read beside its object
+# (-MMD) and names its files in its debug tables from the tree's root,
+# and LBATMP's, SDL3's for Windows among them, as ../lba1-tmp
+# (-ffile-prefix-map), so that a build's bytes are the same wherever the
+# two lie. gcc takes the last map whose path starts a file's, so the
+# maps go in their paths' order: of two paths where one starts the
+# other, the longer last. CFLAGS are every module's, OLDFLAGS GAME's and
+# LIBS', NEWFLAGS the others', DEFS_linux POSIX's declarations on Linux
+# among them, and LD a program's link: on Linux it looks for SDL3 in its
+# own directory before the system's, and on Windows it goes without the
+# link's time in its header.
+MAPS=$(foreach p,$(sort $(CURDIR) $(LBATMP)),\
+	-ffile-prefix-map=$(p)=$(if $(filter $(CURDIR),$(p)),.,../lba1-tmp))
+CFLAGS=-std=c99 -pedantic -O2 -g -funsigned-char -fno-strict-aliasing\
+	-fwrapv $(MAPS) -MMD -MP -DCDROM=1
+OLDFLAGS=-w -include sys/compat.h
+DEFS_linux=-D_DEFAULT_SOURCE
+NEWFLAGS=-Wall -Wextra -Werror $(DEFS_$(OS))
+LD_linux=-Wl,-rpath,'$$ORIGIN'
+LD_windows=-Wl,--no-insert-timestamp
+LD=$(LD_$(OS)) $(LD_$(OS)_$(ARCH))
+
+# A Windows program ends in .exe and links sys/lba.rc's resource, lba.exe
+# as a windowed program (-mwindows), and SDL3.dll lies beside them.
+EXE_windows=.exe
+EXE=$(EXE_$(OS))
+GUI_windows=-mwindows
+RES_windows=$(O)/sys/lba.res.o
+MANIFEST=$(RES_$(OS))
+DLL_windows=$(O)/SDL3.dll
+
+# sys/'s files: PORT the layer on SDL3, sdl.c the one that reads SDL's.
+# ARRAYS hold sys/lba.cfg's text, the program's own, made into C at the
+# build.
+PORT=\
+	sys/cd.o\
+	sys/compat.o\
+	sys/files.o\
+	sys/keyb.o\
+	sys/mem.o\
+	sys/qsort.o\
+	sys/rand.o\
+	sys/replay.o\
+	sys/sdl.o\
+	sys/sound.o\
+	sys/sys.o\
+	sys/timer.o\
+	sys/video.o\
+
+ARRAYS=\
+	sys/lbacfg.o\
+
+# The program's objects, the game's in their link order, and NEWOFILES,
+# those of the new C and the tests.
+OFILES=$(addprefix $(O)/,$(GAME) $(LIBS) $(NEW) $(PORT) $(ARRAYS))
+NEWOFILES=$(addprefix $(O)/,$(NEW) $(TESTS:%=test/%.o))
+
+# TESTS lists the unit tests.
+TESTS=\
+	cfgtest\
+	filestest\
+	clocktest\
+
+# The unit tests' objects, each list the test's own first.
+
+# cfgtest: lba.cfg's reading and writing, through the port's files.
+CFGTEST=\
+	test/cfgtest.o\
+	lib386/lib_sys/def_file.o\
+	lib386/lib_sys/loadmall.o\
+	sys/compat.o\
+	sys/files.o\
+	sys/mem.o\
+
+# filestest: the preferences' files, held in memory and put on the disk
+# by a writer, the test standing in for its thread.
+FILESTEST=\
+	test/filestest.o\
+	lib386/lib_sys/def_file.o\
+	lib386/lib_sys/loadmall.o\
+	sys/compat.o\
+	sys/files.o\
+	sys/mem.o\
+
+# clocktest: sys/timer.c's clock driven as the game drives it, the
+# retraces each loop of its calls waits for (test/clocktest.c).
+CLOCKTEST=\
+	test/clocktest.o\
+	sys/timer.o\
+
+# all builds the game, lba.cfg beside it and the unit tests.
+all: $(O)/lba$(EXE) $(O)/lba.cfg $(DLL_$(OS)) $(TESTS:%=$(O)/%$(EXE))
+
+# The game links SDL3, and on Windows its resources.
+$(O)/lba$(EXE): $(OFILES) $(RES_$(OS)) $(SDLLIBS_$(OS))
+	$(COMPILE) $(GUI_$(OS)) $(LD) -o $@ $(OFILES) $(RES_$(OS)) $(SDLLIBS) -lm
+
+# sys/lba.cfg beside the program, which a run reads after the
+# preferences and the game's directories.
+$(O)/lba.cfg: sys/lba.cfg
+	@mkdir -p $(@D)
+	cp $< $@
+
+# SDL3.dll beside a Windows program, and its import library in the
+# build's directory.
+$(O)/SDL3.dll: $(SDL_OK)
+	@mkdir -p $(@D)
+	cp $(SDLDIR)/$(MINGW_$(ARCH))/bin/SDL3.dll $@
+
+$(O)/libSDL3.dll.a: $(SDL_OK)
+	@mkdir -p $(@D)
+	cp $(SDLDIR)/$(MINGW_$(ARCH))/lib/libSDL3.dll.a $@
+
+# The distribution holds the game and lba.cfg, the tree's README.md and
+# licence and those of the code it carries, and SDL3 with its own, make
+# fetch's on Windows and make sdl's on Linux. The game comes last, its
+# file the folder's.
+SDLLIB_windows=$(DLL_windows)
+SDLLIB_linux=$(SDLSO)/$(ARCH)/libSDL3.so.0
+SDLLICENCE_windows=$(SDLDIR)/$(MINGW_$(ARCH))/share/licenses/SDL3/LICENSE.txt
+SDLLICENCE_linux=$(SDLSO)/LICENSE.txt
+SDLSTAMP_windows=$(DLL_windows) $(SDL_OK)
+SDLSTAMP_linux=$(SDLSO_OK)
+$(D)/lba$(EXE): $(O)/lba$(EXE) $(O)/lba.cfg $(SDLSTAMP_$(OS)) README.md LICENSE\
+	lib386/lib_midi/ail32/license
+	rm -rf $(D) && mkdir -p $(D)
+	cp $(O)/lba.cfg $(SDLLIB_$(OS)) README.md LICENSE $(D)/
+	cp lib386/lib_midi/ail32/license $(D)/LICENSE.ail32
+	cp $(SDLLICENCE_$(OS)) $(D)/LICENSE.SDL3
+	cp $(O)/lba$(EXE) $@
+
+# tools/pack.py writes the folder as an archive whose files take DATE,
+# so that the same folder gives the same bytes.
+$(ARCHIVE): $(D)/lba$(EXE) tools/pack.py
+	python3 -I tools/pack.py -t $(DATE) $(D) $@
+
+# dist builds the distribution and its archive.
+dist: $(D)/lba$(EXE) $(ARCHIVE)
+
+# The console programs: the unit tests.
+LINK=$(COMPILE) $(LD) -o $@ $^
+
+$(O)/cfgtest$(EXE): $(addprefix $(O)/,$(CFGTEST)) $(MANIFEST)
+	$(LINK)
+
+$(O)/filestest$(EXE): $(addprefix $(O)/,$(FILESTEST)) $(MANIFEST)
+	$(LINK)
+
+$(O)/clocktest$(EXE): $(addprefix $(O)/,$(CLOCKTEST)) $(MANIFEST)
+	$(LINK)
+
+# sys/'s files, sdl.c the one that reads SDL's headers.
+$(addprefix $(O)/,$(PORT)): $(O)/%.o: %.c
+	@mkdir -p $(@D)
+	$(COMPILE) $(CFLAGS) $(NEWFLAGS) $(if $(filter sys/sdl,$*),$(SDLCFLAGS))\
+		-c -o $@ $<
+
+# sdl.c reads SDL's headers.
+$(O)/sys/sdl.o: $(SDLDEP_$(OS))
+
+# sys/lba.cfg's bytes as a C array, lbacfg (sys/dat.h), a 0 after them.
+$(O)/sys/lbacfg.c: sys/lba.cfg
+	@mkdir -p $(@D)
+	od -An -v -tx1 $< >$@.od
+	{ echo '#include <stdint.h>' &&\
+		echo 'uint8_t $(basename $(@F))[] = {' &&\
+		sed 's/[0-9a-f][0-9a-f]/0x&,/g' $@.od &&\
+		echo '0x00};' &&\
+		echo 'uint32_t n$(basename $(@F)) = sizeof $(basename $(@F)) - 1;'; } >$@
+	rm -f $@.od
+
+$(addprefix $(O)/,$(ARRAYS)): $(O)/%.o: $(O)/%.c
+	$(COMPILE) $(CFLAGS) $(NEWFLAGS) -c -o $@ $<
+
+# GAME and LIBS, the 1994 code.
+$(addprefix $(O)/,$(GAME) $(LIBS)): $(O)/%.o: %.c
+	@mkdir -p $(@D)
+	$(COMPILE) $(CFLAGS) $(OLDFLAGS) -c -o $@ $<
+
+# NEW and the unit tests.
+$(NEWOFILES): $(O)/%.o: %.c
+	@mkdir -p $(@D)
+	$(COMPILE) $(CFLAGS) $(NEWFLAGS) -c -o $@ $<
+
+# The Windows programs' resource, sys/lba.rc: the manifest.
+$(O)/sys/%.res.o: sys/%.rc sys/lba.manifest
+	@mkdir -p $(@D)
+	$(CROSS)windres -O coff -o $@ $<
+
+# test runs what needs the tree alone: the unit tests (test/unit) and the
+# game's start without its files (test/nodata).
+test: all
+	test/unit $(O)
+	test/nodata -x $(O)/lba$(EXE)
+
+# check runs lint and test, then the tests on the game's files that
+# LBATMP holds: the oracles, where tools/extract has put the CD's
+# program there, and the build's (test/check).
+check: lint test $(if $(wildcard $(LBATMP)/elf/lba.elf),oraclecheck)
+	test/check $(O)
+
+-include $(wildcard $(O)/*.d $(O)/*/*.d $(O)/*/*/*.d $(O)/*/*/*/*.d $(O)/*/*/*/*/*.d)

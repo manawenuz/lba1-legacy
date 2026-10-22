@@ -1,0 +1,64 @@
+# A new game's introduction whole, on the CD's LBA.CFG: the name abc,
+# then the three pictures, Twinsun, FunFrock's factory and the sea by
+# night, their texts' pages turned by Space every 2 s, the fade to black
+# after the third, then the dream's movie. The third picture's palette
+# is set over SetBlackPal's black, and the fade after it fades, where
+# LBA.EXE cuts to black.
+hold 0.05
+sleep 40
+shot menu
+key Return
+sleep 4
+key a b c
+sleep 1
+key Return
+sleep 6
+shot twinsun
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+shot factory
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+shot sea
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+key space
+sleep 2
+sleep 4
+shot movie

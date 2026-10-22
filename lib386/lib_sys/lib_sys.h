@@ -201,6 +201,9 @@ ULONG	Write( LONG handle, void *buffer, ULONG lenwrite  )	;
 void	Close( LONG handle )					;
 LONG	Seek( LONG handle, LONG position,LONG mode )		;
 LONG	Delete( char *name )					;
+#ifndef	DOS
+LONG	freshen( char *path )					;
+#endif
 ULONG	FileSize( char *name )					;
 /*──────────────────────────────────────────────────────────────────────────*/
 /*				LOADSAVE.C				    */
@@ -221,8 +224,9 @@ void	Free( void *buffer )					;
 void	*Mshrink( void *buffer, ULONG taille )			;
 
 #ifndef	DOS
-ULONG	MemOffset( void *buffer )				;
-void	*MemPointer( ULONG offset )				;
+void	*HostMalloc( LONG lenalloc )				;
+#else
+#define	HostMalloc	Malloc
 #endif
 /*──────────────────────────────────────────────────────────────────────────*/
 /*				LOADMALL.C				    */

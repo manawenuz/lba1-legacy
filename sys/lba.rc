@@ -1,0 +1,2 @@
+/* lba.manifest, the Windows programs' manifest: RT_MANIFEST (24), CREATEPROCESS_MANIFEST_RESOURCE_ID (1) */
+1 24 "sys/lba.manifest"

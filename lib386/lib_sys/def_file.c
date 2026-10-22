@@ -633,6 +633,9 @@ LONG	Def_WriteString( UBYTE *deffic, UBYTE *identificateur, UBYTE *string )
 {
 	WORD	crlf = 0x0A0D ;
 
+#ifndef	DOS
+	if( !freshen( (char*)deffic ) )	return FALSE ;
+#endif
 	OrgPtrDef = PtrDef = LoadMalloc( deffic ) ;
 
 	/*

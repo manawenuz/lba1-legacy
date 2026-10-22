@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+#
+# nodata: a build run without the game's files, as CI runs it.
+#
+#     test/nodata [-k] [-x exe]
+#
+# exe, build/linux-amd64-gcc/lba by default, starts in directories of the
+# test's own, in $LBATMP/nodata, on SDL's dummy video driver, without a
+# window. The game goes from its start to "No CD", or past a stand-in
+# for the CD to its first missing resource, the inventory's ("HQR
+# Inventory"): the logo's fades on a black screen, the 4 s it waits, and
+# its end. It replays a record that holds only its end, so it runs as
+# fast as it goes, and the sums of its screens must be test/nodata.sums,
+# the same on every build and system. -k keeps them there instead. A run
+# that hangs reaches the record's end, about ten times the run's pumps,
+# and fails without its message.
+#
+# test/nodata.cfg, which dos/nodata gives to the DOS build too, and
+# test/unit to cfgtest, holds the keys the game reads at its start and
+# those cfgtest checks, with every sound off and nothing of the CD's
+# file.
+#
+# A Windows exe, SDL3.dll beside it or on the PATH, runs natively (Git
+# Bash, MSYS2). On Linux the test starts itself again under
+# tools/winerun, as binfmt would give the exe to Wine with the caller's
+# display and prefix. The program is given relative names alone, which
+# each system reads as they are, and some hold an é, which a Windows
+# build finds as SDL names them, in UTF-8.
+
+set -Eeuo pipefail
+
+TEST=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd -- "$TEST/.." && pwd)
+LBATMP=${LBATMP:-$(cd -- "$REPO/.." && pwd)/lba1-tmp}
+RUN=$LBATMP/nodata
+
+usage() {
+	echo "usage: nodata [-k] [-x exe]" >&2
+	exit 2
+}
+
+# fail message: the message, the run's output after it, and the test ends
+fail() {
+	echo "nodata: $1" >&2
+	[[ ! -f $RUN/out ]] || cat "$RUN/out" >&2
+	exit 1
+}
+
+keep=
+exe=$REPO/build/linux-amd64-gcc/lba
+while (( $# )); do
+	case $1 in
+	-k) keep=1; shift ;;
+	-x) exe=$(cd -- "$(dirname -- "${2:?}")" && pwd)/$(basename -- "$2"); shift 2 ;;
+	*) usage ;;
+	esac
+done
+[[ -x $exe ]] || { echo "nodata: no $exe: build it first" >&2; exit 1; }
+if [[ $exe == *.exe && $(uname -s) == Linux && -z ${WINERUN_CLEAN:-} ]]; then
+	exec "$REPO/tools/winerun" -q -e "$TEST/nodata" ${keep:+-k} -x "$exe"
+fi
+
+rm -rf -- "$RUN"
+mkdir -p "$RUN"
+cd -- "$RUN"
+echo "50000 e" > rec
+
+# alone dir: the program copied into the new directory dir, with SDL3's
+# library where one lies beside it
+alone() {
+	local lib
+	mkdir "$1"
+	cp -- "$exe" "$1/"
+	for lib in SDL3.dll libSDL3.so.0; do
+		[[ ! -f $(dirname -- "$exe")/$lib ]] || cp -- "$(dirname -- "$exe")/$lib" "$1/"
+	done
+}
+
+# start what status want dir pref arg...: the program started in dir on
+# the preferences pref with the arguments arg, replaying rec, its output
+# in out and its screens' sums in sums: it must end with status and print
+# want
+start() {
+	local what=$1 status=$2 want=$3 dir=$4 pref=$5 up=. st=0
+	shift 5
+	[[ $dir == . ]] || up=..
+	: > sums
+	(cd -- "$dir" && SDL_VIDEO_DRIVER=dummy "$exe" "$@" \
+		-p "$up/$pref" -i "$up/rec" -s "$up/sums") > out 2>&1 || st=$?
+	(( st == status )) || fail "$what: the run exits $st, not $status"
+	[[ -z $want ]] || grep -q -F -- "$want" out || fail "$what: the run ends without \"$want\""
+}
+
+# same what: the sums of the run's screens held to the reference, the
+# first line that differs shown, compared in bash: Git Bash may lack cmp
+same() {
+	local -a got ref
+	local i
+	mapfile -t got < <(grep '^[0-9]' sums)
+	mapfile -t ref < "$TEST/nodata.sums"
+	for (( i = 0; i < ${#got[@]} || i < ${#ref[@]}; i++ )); do
+		[[ ${got[i]:-} == "${ref[i]:-}" ]] ||
+			fail "$1: it differs at line $((i + 1)): reference ${ref[i]:-none}, run ${got[i]:-none}"
+	done
+	echo "nodata: $1: same, ${#got[@]} screens"
+}
+
+# untouched pref what: pref left empty
+untouched() {
+	[[ -z $(ls -A "$1") ]] || fail "$2: the preferences written: $(ls -A "$1" | tr '\n' ' ')"
+}
+
+# test/nodata.cfg as the game's LBA.CFG and in the preferences
+what='from its start to "No CD"'
+mkdir game pref
+cp "$TEST/nodata.cfg" game/LBA.CFG
+cp game/LBA.CFG pref/lba.cfg
+start "$what" 0 'No CD' . pref -g game -c cd
+if [[ $keep ]]; then
+	cp sums "$TEST/nodata.sums"
+	echo "nodata: kept, $(wc -l < sums) screens"
+	exit 0
+fi
+same "$what"
+
+# without the keys InitLanguage reads, which a missing key leaves at
+# their defaults: French for Language (index 1 of TabLanguage),
+# nodata.cfg's values for the others. The run shows the logo's fades
+# alone, the same in every language
+what="without the language's keys"
+mkdir nokeys
+grep -av '^\(Language\|LanguageCD\|FlagKeepVoice\|FlagDisplayText\):' game/LBA.CFG > nokeys/lba.cfg
+start "$what" 0 'No CD' . nokeys -g game -c cd
+same "$what"
+
+# beside a stand-in CD, its CD_LBA alone, and on Linux from drive D:, as
+# Windows' Explorer names a program there
+what='from drive D'
+mkdir disc
+: > disc/CD_LBA
+prog=$exe
+if [[ $exe != *.exe ]]; then
+	prog=./onD
+	printf '#!/usr/bin/env bash\nexec -a "D:\\LBA\\LBA.EXE" "%s" "$@"\n' "$exe" > "$prog"
+	chmod +x "$prog"
+fi
+exe=$prog start "$what" 0 'HQR Inventory' . pref -g game -c disc
+same "$what"
+
+# from empty preferences, which must stay so, on two game directories,
+# the first holding an LBA.CFG of two keys, LanguageCD in CP437, the
+# second empty: that LBA.CFG is read
+what="with a game directory's LBA.CFG"
+mkdir gamecfg langé nogame
+printf 'Language: Deutsch\r\nLanguageCD: Fran\207ais\r\n' > langé/LBA.CFG
+start "$what" 0 'No CD' . gamecfg -g langé -g nogame -c cd
+same "$what"
+untouched gamecfg "$what"
+
+# a copy of the program beside its lba.cfg
+what='with lba.cfg beside the program'
+alone besidé
+cp "$(dirname -- "$exe")/lba.cfg" besidé/
+mkdir besidecfg
+exe=besidé/$(basename -- "$exe") start "$what" 0 'No CD' . besidecfg -g nogame -c cd
+same "$what"
+untouched besidecfg "$what"
+
+# a copy beside none, which reads the text it holds of lba.cfg
+what="on the program's text of lba.cfg"
+alone bare
+mkdir textcfg
+exe=bare/$(basename -- "$exe") start "$what" 0 'No CD' . textcfg -g nogame -c cd
+untouched textcfg "$what"
+echo "nodata: $what: \"No CD\""
+

@@ -2,9 +2,10 @@ name: C
 
 # Every target built and tested on the tree alone, at each push to main,
 # each tag and each pull request, by hand and every Monday. Every
-# container holds the latest Fedora, whose packages dnf downloads in three
-# tries at most, each cut at 5 minutes, as its mirrors can stall. The
-# tests on the game's files (make check) run where the files are.
+# container but sdl's holds the latest Fedora, whose packages dnf
+# downloads in three tries at most, each cut at 5 minutes, as its mirrors
+# can stall. The tests on the game's files (make check) run where the
+# files are.
 
 on:
   push:
@@ -27,6 +28,200 @@ defaults:
     shell: bash
 
 jobs:
+  # The SDL3 that the Linux archives hold, for the systems whose C library
+  # is older than Fedora's (tools/mksdl).
+  sdl:
+    runs-on: ubuntu-latest
+    container: debian:12
+    timeout-minutes: 30
+    steps:
+    - name: apt-get install
+      run: |
+        apt-get update
+        apt-get -y --no-install-recommends install make curl ca-certificates
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: make sdl
+      run: make sdl SDLSO=build/sdl-linux
+    - uses: actions/upload-artifact@v7
+      with:
+        name: sdl-linux
+        path: build/sdl-linux
+        if-no-files-found: error
+
+  # The port for Linux, by gcc and by clang, and under UBSan and
+  # AddressSanitizer.
+  linux:
+    needs: sdl
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: quay.io/fedora/fedora:latest # zizmor: ignore[unpinned-images] the latest Fedora, by choice
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: linux-386-gcc
+          arch: '386'
+          cc: gcc
+          sanitize: ''
+          packages: glibc-devel.i686 libgcc.i686 libatomic.i686 SDL3-devel.i686
+        - name: linux-amd64-gcc
+          arch: amd64
+          cc: gcc
+          sanitize: ''
+          packages: SDL3-devel.x86_64
+        - name: linux-386-clang
+          arch: '386'
+          cc: clang
+          sanitize: ''
+          packages: clang glibc-devel.i686 libgcc.i686 libatomic.i686 SDL3-devel.i686
+        - name: linux-amd64-clang
+          arch: amd64
+          cc: clang
+          sanitize: ''
+          packages: clang SDL3-devel.x86_64
+        - name: linux-amd64-gcc-ubsan
+          arch: amd64
+          cc: gcc
+          sanitize: ubsan
+          packages: libubsan SDL3-devel.x86_64
+        - name: linux-amd64-gcc-asan
+          arch: amd64
+          cc: gcc
+          sanitize: asan
+          packages: libasan libubsan SDL3-devel.x86_64
+    env:
+      ARCH: ${{ matrix.arch }}
+      CC: ${{ matrix.cc }}
+      SANITIZE: ${{ matrix.sanitize }}
+      PACKAGES: ${{ matrix.packages }}
+    steps:
+    - name: dnf install
+      run: |
+        set -- --setopt=install_weak_deps=False --setopt=minrate=1M make gcc diffutils python3 pkgconf-pkg-config $PACKAGES
+        for i in 1 2 3; do
+          timeout 5m dnf -y install --downloadonly "$@" && break
+          echo "dnf install: try $i failed" >&2
+          [ "$i" != 3 ] || exit 1
+        done
+        dnf -y install "$@"
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: make
+      run: make -j"$(nproc)" all OS=linux ARCH="$ARCH" CC="$CC" SANITIZE="$SANITIZE"
+    - name: make test
+      run: make test OS=linux ARCH="$ARCH" CC="$CC" SANITIZE="$SANITIZE"
+    - uses: actions/download-artifact@v8
+      if: matrix.cc == 'gcc' && matrix.sanitize == ''
+      with:
+        name: sdl-linux
+        path: build/sdl-linux
+    - name: make dist
+      if: matrix.cc == 'gcc' && matrix.sanitize == ''
+      run: make dist OS=linux ARCH="$ARCH" SDLSO=build/sdl-linux
+    - name: test/nodata dist
+      if: matrix.cc == 'gcc' && matrix.sanitize == ''
+      run: test/nodata -x "dist/linux-$ARCH-gcc/lba"
+    - uses: actions/upload-artifact@v7
+      if: matrix.cc == 'gcc' && matrix.sanitize == ''
+      with:
+        path: dist/lba1-linux-${{ matrix.arch }}-gcc.tar.gz
+        archive: false
+        if-no-files-found: error
+
+  # The port for Windows, by mingw-w64, with SDL3 as make fetch installs
+  # it.
+  mingw:
+    name: windows-${{ matrix.arch }}-gcc
+    runs-on: ubuntu-latest
+    container: quay.io/fedora/fedora:latest # zizmor: ignore[unpinned-images] the latest Fedora, by choice
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: '386'
+          mingw: mingw32
+        - arch: amd64
+          mingw: mingw64
+    env:
+      ARCH: ${{ matrix.arch }}
+      MINGW: ${{ matrix.mingw }}
+    steps:
+    - name: dnf install
+      run: |
+        set -- --setopt=install_weak_deps=False --setopt=minrate=1M make python3 pkgconf-pkg-config curl tar gzip "$MINGW-gcc"
+        for i in 1 2 3; do
+          timeout 5m dnf -y install --downloadonly "$@" && break
+          echo "dnf install: try $i failed" >&2
+          [ "$i" != 3 ] || exit 1
+        done
+        dnf -y install "$@"
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: make fetch
+      run: make fetch OS=windows ARCH="$ARCH"
+    - name: make
+      run: make -j"$(nproc)" all OS=windows ARCH="$ARCH"
+    - name: make dist
+      run: make dist OS=windows ARCH="$ARCH"
+    - uses: actions/upload-artifact@v7
+      with:
+        path: dist/lba1-windows-${{ matrix.arch }}-gcc.zip
+        archive: false
+        if-no-files-found: error
+    - name: cp
+      run: |
+        d=build/lba-windows-$ARCH
+        cp -R "dist/windows-$ARCH-gcc" "$d"
+        cp "build/windows-$ARCH-gcc/"*.exe "$d/"
+    - uses: actions/upload-artifact@v7
+      with:
+        name: lba-windows-${{ matrix.arch }}
+        path: build/lba-windows-${{ matrix.arch }}
+        if-no-files-found: error
+
+  # mingw's programs tested on Windows, beside MSYS2's UCRT64's.
+  windows:
+    needs: mingw
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: make curl diffutils
+        pacboy: gcc:p pkgconf:p
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: lba-windows-*
+        path: build
+    - name: test/unit windows-386-gcc
+      run: test/unit build/lba-windows-386
+    - name: test/unit windows-amd64-gcc
+      run: test/unit build/lba-windows-amd64
+    - name: test/nodata windows-386-gcc
+      run: test/nodata -x build/lba-windows-386/lba.exe
+    - name: test/nodata windows-amd64-gcc
+      run: test/nodata -x build/lba-windows-amd64/lba.exe
+    - name: make fetch ucrt64
+      run: make fetch OS=windows
+    - name: make ucrt64
+      run: make -j"$(nproc)" all OS=windows CROSS=
+    - name: make test ucrt64
+      run: make test OS=windows CROSS=
+
   # The 1994 program by OpenWatcom 2 and JWasm, by Watcom C 9.01 and 9.5,
   # MASM 6.11 and TASM 3.1 as LBA.EXE was, and by these with the fixes,
   # each tool as make fetch installs it: held to its sums, to the oracles
@@ -142,7 +337,7 @@ jobs:
   # published as the tag's GitHub release, named by the tag.
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [watcom, lint, actions]
+    needs: [linux, mingw, windows, watcom, lint, actions]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -1,0 +1,361 @@
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <share.h>
+#define NOMINMAX
+#include <windef.h>
+#include <winbase.h>	/* and not windows.h, whose SetTimer is a name of the game's */
+#else
+#include <unistd.h>
+#endif
+#include "../sys/compat.h"
+#include "../lib386/lib_sys/adeline.h"
+#include "../lib386/lib_sys/lib_sys.h"
+#include "../sys/dat.h"
+
+#undef main	/* compat.h's, which names the game's lbamain */
+#undef exit	/* compat.h's, which names the game's portexit */
+
+/*
+ * cfgtest: lba.cfg as lib386/lib_sys/def_file.c reads and writes it,
+ * through the port's files, the preferences read first.
+ *
+ *	cfgtest prefdir gamedir
+ *
+ * The keys of the game's LBA.CFG, in gamedir, then files of its own,
+ * written in prefdir, with the cases the 1994 loops make, the odd ones
+ * among them: a value taken for a key, an empty number taking the next
+ * line's first word, the last byte of a file without a line's end lost,
+ * and a key added to such a file lost on its last line. Then the lines
+ * def_file.c's fixes take: a value led by a tab written over whole,
+ * lines ended by LF or CR alone, a key written among them keeping the
+ * lines after it, and lines longer than DefString, a key read past them
+ * and a value kept to its first 255 bytes. A key written in a file that
+ * refuses to open leaves it as it is, and so does one written while
+ * prefdir refuses to be listed, and one written in a file put in
+ * prefdir during the run keeps its other keys.
+ */
+
+void	setdirs(char*, char**, int, char**, int);
+void	setwriter(void (*)(int));
+
+static char *pref;
+static int fails;
+
+/* fatal is sys/fns.h's, as sys/sdl.c has it. */
+void
+fatal(char *fmt, ...)
+{
+	va_list arg;
+
+	va_start(arg, fmt);
+	fprintf(stderr, "cfgtest: ");
+	vfprintf(stderr, fmt, arg);
+	fprintf(stderr, "\n");
+	va_end(arg);
+	exit(2);
+}
+
+/* name in the preferences written with text outside the game, during its run. */
+static void
+drop(char *name, char *text)
+{
+	char path[1024];
+	FILE *f;
+
+	if (snprintf(path, sizeof path, "%s/%s", pref, name) >= (int)sizeof path)
+		fatal("%s/%s: too long", pref, name);
+	f = fopen(path, "wb");
+	if (f == NULL || fputs(text, f) == EOF || fclose(f) != 0)
+		fatal("cannot write %s", path);
+}
+
+/* name in the preferences written with text, and the preferences read again, as a run finds them. */
+static void
+put(char *name, char *text)
+{
+	drop(name, text);
+	setwriter(NULL);
+}
+
+/* name in the preferences, whole: NULL where missing. */
+static char*
+get(char *name)
+{
+	static char buf[4096];
+	char path[1024];
+	FILE *f;
+	size_t n;
+
+	snprintf(path, sizeof path, "%s/%s", pref, name);
+	f = fopen(path, "rb");
+	if (f == NULL)
+		return NULL;
+	n = fread(buf, 1, sizeof buf - 1, f);
+	fclose(f);
+	buf[n] = '\0';
+	return buf;
+}
+
+/*
+ * name in the preferences refused to every open, as while another
+ * program holds it, or with on 0 let go: 0 where the test's user is
+ * root, whom a file's mode holds from nothing.
+ */
+static int
+shut(char *name, int on)
+{
+	char path[1024];
+#ifdef _WIN32
+	static int fd;
+#endif
+
+	snprintf(path, sizeof path, "%s/%s", pref, name);
+#ifdef _WIN32
+	if (on && (fd = _sopen(path, _O_RDONLY, _SH_DENYRW)) < 0)
+		fatal("cannot hold %s", path);
+	if (!on)
+		_close(fd);
+	return 1;
+#else
+	if (chmod(path, on ? 0 : 0644) != 0)
+		fatal("cannot set %s's mode", path);
+	return geteuid() != 0;
+#endif
+}
+
+/* The preferences' directory refused to every listing, as a network's folder is that is away, or with on 0 given back: 0 as shut. */
+static int
+shutpref(int on)
+{
+#ifdef _WIN32
+	static HANDLE h;
+
+	if (!on) {
+		CloseHandle(h);
+		return 1;
+	}
+	h = CreateFileA(pref, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	if (h == INVALID_HANDLE_VALUE)
+		fatal("cannot hold %s", pref);
+	return 1;
+#else
+	if (chmod(pref, on ? 0300 : 0755) != 0)
+		fatal("cannot set %s's mode", pref);
+	return geteuid() != 0;
+#endif
+}
+
+static void
+str(char *file, char *key, char *want)
+{
+	char *got;
+
+	got = (char*)Def_ReadString((UBYTE*)file, (UBYTE*)key);
+	if (got == NULL && want == NULL)
+		return;
+	if (got != NULL && want != NULL && strcmp(got, want) == 0)
+		return;
+	fprintf(stderr, "cfgtest: %s %s: \"%s\" where \"%s\" was due\n", file, key,
+		got != NULL ? got : "(none)", want != NULL ? want : "(none)");
+	fails++;
+}
+
+static void
+val(char *file, char *key, int found, LONG want)
+{
+	LONG got;
+	int r;
+
+	got = 0;
+	r = Def_ReadValue2((UBYTE*)file, (UBYTE*)key, &got) != 0;
+	if (r == found && (!found || got == want))
+		return;
+	fprintf(stderr, "cfgtest: %s %s: %s %ld where %s %ld was due\n", file, key,
+		r ? "found" : "not found", (long)got, found ? "found" : "not found", (long)want);
+	fails++;
+}
+
+/* name in the preferences: want. */
+static void
+text(char *name, char *want)
+{
+	char *s;
+
+	s = get(name);
+	if (s == NULL || strcmp(s, want) != 0) {
+		fprintf(stderr, "cfgtest: %s holds \"%s\" where \"%s\" was due\n", name, s != NULL ? s : "(none)", want);
+		fails++;
+	}
+}
+
+/*
+ * Lines longer than DefString's 256 bytes: a comment before the keys, a
+ * key's value and a number's word, each read to its first 255 bytes,
+ * and the file written again whole past them.
+ */
+static void
+longcase(void)
+{
+	char file[2048], want[2048], comment[301], value[301], word[301];
+
+	memset(comment, 'x', sizeof comment - 1);
+	comment[sizeof comment - 1] = 0;
+	memset(value, 'v', sizeof value - 1);
+	value[sizeof value - 1] = 0;
+	memset(word, 'w', sizeof word - 1);
+	word[sizeof word - 1] = 0;
+	snprintf(file, sizeof file, "; %s\r\nAlpha: one\r\nLong: %s\r\nWord: %s\r\nNeg: -5\r\n",
+		comment, value, word);
+	put("G.CFG", file);
+	str("G.CFG", "Alpha", "one");
+	value[255] = 0;
+	str("G.CFG", "Long", value);
+	val("G.CFG", "Word", 1, 0);
+	val("G.CFG", "Neg", 1, -5);
+	Def_WriteValue((UBYTE*)"G.CFG", (UBYTE*)"Long", 7);
+	snprintf(want, sizeof want, "; %s\r\nAlpha: one\r\nLong: 7\r\nWord: %s\r\nNeg: -5\r\n",
+		comment, word);
+	text("G.CFG", want);
+}
+
+int
+main(int argc, char **argv)
+{
+	if (argc != 3) {
+		fprintf(stderr, "usage: cfgtest prefdir gamedir\n");
+		return 2;
+	}
+	pref = argv[1];
+	setdirs(argv[1], &argv[2], 1, &argv[2], 1);
+
+	str("LBA.CFG", "Language", "English");
+	str("LBA.CFG", "SvgaDriver", "VESA");
+	str("LBA.CFG", "MidiDriver", "NoMidi");
+	str("LBA.CFG", "MidiBase", "");
+	val("LBA.CFG", "WaveRate", 1, 0);	/* empty: the next line's first word, read as 0 */
+
+	put("T.CFG",
+		"; a comment\r\n"
+		"Alpha: one\r\n"
+		"  beta:two words  \r\n"
+		"Gamma :\t three\r\n"
+		"Empty:\r\n"
+		"Blank: \r\n"
+		"Hex: 220h\r\n"
+		"Dec: 22000\r\n"
+		"Neg: -5\r\n");
+	str("T.CFG", "Alpha", "one");
+	str("T.CFG", "ALPHA", "one");
+	str("T.CFG", "beta", "two words");
+	str("T.CFG", "Gamma", "three");
+	str("T.CFG", "Empty", "");
+	str("T.CFG", "Blank", "");
+	str("T.CFG", "Missing", NULL);
+	str("T.CFG", "one", "");	/* Alpha's value, taken for a key */
+	val("T.CFG", "Hex", 1, 0x220);
+	val("T.CFG", "Dec", 1, 22000);
+	val("T.CFG", "Neg", 1, -5);
+	val("T.CFG", "Empty", 1, 0);	/* Blank:, the next line's */
+	val("T.CFG", "Missing", 0, 0);
+	put("A.CFG", "Big: 4294967295\r\nPast: 2147483648\r\nNegpast: -2147483649\r\n");
+	val("A.CFG", "Big", 1, -1);	/* past 32 bits, modulo 2^32 as Watcom's atoi */
+	val("A.CFG", "Past", 1, INT32_MIN);
+	val("A.CFG", "Negpast", 1, INT32_MAX);
+	Def_WriteString((UBYTE*)"T.CFG", (UBYTE*)"Dec", (UBYTE*)"11025");
+	text("T.CFG",
+		"; a comment\r\n"
+		"Alpha: one\r\n"
+		"  beta:two words  \r\n"
+		"Gamma :\t three\r\n"
+		"Empty:\r\n"
+		"Blank: \r\n"
+		"Hex: 220h\r\n"
+		"Dec: 11025\r\n"
+		"Neg: -5\r\n");
+	/* a key that ends the file, its line's end missing */
+	put("E.CFG", "One: 1\r\nLast:");
+	Def_WriteString((UBYTE*)"E.CFG", (UBYTE*)"Last", (UBYTE*)"2");
+	text("E.CFG", "One: 1\r\nLast: 2\r\n");
+	Def_WriteValue((UBYTE*)"T.CFG", (UBYTE*)"New", 7);
+	val("T.CFG", "New", 1, 7);
+	val("T.CFG", "Dec", 1, 11025);
+	Def_WriteValue((UBYTE*)"T.CFG", (UBYTE*)"Gamma", 4);	/* a value led by a tab */
+	text("T.CFG",
+		"; a comment\r\n"
+		"Alpha: one\r\n"
+		"  beta:two words  \r\n"
+		"Gamma : 4\r\n"
+		"Empty:\r\n"
+		"Blank: \r\n"
+		"Hex: 220h\r\n"
+		"Dec: 11025\r\n"
+		"Neg: -5\r\n"
+		"New: 7\r\n");
+
+	put("U.CFG", "Last: xy");
+	str("U.CFG", "Last", "x");	/* the last byte lost */
+	Def_WriteValue((UBYTE*)"U.CFG", (UBYTE*)"New", 7);
+	text("U.CFG", "Last: xyNew: 7\r\n");
+	str("U.CFG", "New", NULL);	/* added on the last line */
+	put("U.CFG", "First: 1\r\nLast: xy");
+	Def_WriteValue((UBYTE*)"U.CFG", (UBYTE*)"Last", 9);
+	text("U.CFG", "First: 1\r\nLast: 9\r\n");	/* the old value to the file's end */
+
+	put("L.CFG", "Alpha: one\nDec: 22000\nEmpty:\nNeg: -5\n");
+	str("L.CFG", "Alpha", "one");
+	val("L.CFG", "Dec", 1, 22000);
+	val("L.CFG", "Neg", 1, -5);
+	Def_WriteValue((UBYTE*)"L.CFG", (UBYTE*)"Dec", 11025);
+	text("L.CFG", "Alpha: one\nDec: 11025\r\nEmpty:\nNeg: -5\n");
+	Def_WriteValue((UBYTE*)"L.CFG", (UBYTE*)"Empty", 3);
+	text("L.CFG", "Alpha: one\nDec: 11025\r\nEmpty: 3\r\nNeg: -5\n");
+	val("L.CFG", "Neg", 1, -5);
+
+	put("C.CFG", "Alpha: one\rDec: 22000\rNeg: -5\r");
+	str("C.CFG", "Alpha", "one");
+	val("C.CFG", "Dec", 1, 22000);
+	Def_WriteValue((UBYTE*)"C.CFG", (UBYTE*)"Dec", 11025);
+	text("C.CFG", "Alpha: one\rDec: 11025\r\nNeg: -5\r");
+
+	longcase();
+
+	/* a key written in a file that refuses to open */
+	put("H.CFG", "One: 1\r\nTwo: 2\r\n");
+	if (shut("H.CFG", 1) && Def_WriteValue((UBYTE*)"H.CFG", (UBYTE*)"Two", 3)) {
+		fprintf(stderr, "cfgtest: a key written in a file that refuses to open\n");
+		fails++;
+	}
+	shut("H.CFG", 0);
+	text("H.CFG", "One: 1\r\nTwo: 2\r\n");
+	Def_WriteValue((UBYTE*)"H.CFG", (UBYTE*)"Two", 3);
+	text("H.CFG", "One: 1\r\nTwo: 3\r\n");
+
+	/* a key written while the preferences refuse to be listed */
+	put("P.CFG", "One: 1\r\nTwo: 2\r\n");
+	if (shutpref(1) && Def_WriteValue((UBYTE*)"P.CFG", (UBYTE*)"Two", 3)) {
+		fprintf(stderr, "cfgtest: a key written in preferences that refuse to be listed\n");
+		fails++;
+	}
+	shutpref(0);
+	text("P.CFG", "One: 1\r\nTwo: 2\r\n");
+	Def_WriteValue((UBYTE*)"P.CFG", (UBYTE*)"Two", 3);
+	text("P.CFG", "One: 1\r\nTwo: 3\r\n");
+
+	/* a key written in a file put there during the run */
+	drop("N.CFG", "One: 1\r\nTwo: 2\r\n");
+	Def_WriteValue((UBYTE*)"N.CFG", (UBYTE*)"Two", 3);
+	text("N.CFG", "One: 1\r\nTwo: 3\r\n");
+
+	if (fails != 0)
+		return 1;
+	printf("cfgtest: ok\n");
+	return 0;
+}

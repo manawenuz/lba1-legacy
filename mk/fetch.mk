@@ -8,14 +8,16 @@
 # LBA.EXE, the last from the floppies of Borland C++ 3.1, which shipped
 # it, and Watcom C/C++ 10.0a, whose qsort both DOS builds link first and
 # whose wlink links Watcom C 9's wave drivers. Then OpenWatcom 2 by the
-# date of its snapshot and JWasm, which assembles OpenWatcom's build's
-# assembly. 9.01 takes Watcom's patches B to D of 1992, each a level, in
-# their order, as WinWorld's floppies hold level A: LBA.EXE links level
-# D's library. They lie on Walnut Creek's Hobbes OS/2 CD of October
-# 1993, which discmaster serves, and in archive.org's collection of
-# Watcom's media, which make fetch tries next. WinWorld's mirror serves
-# an archive to a client once the site's download link has sent it
-# there: its URLs are those links.
+# date of its snapshot, JWasm, which assembles OpenWatcom's build's
+# assembly, and SDL3, built for mingw-w64, which a Windows target of the
+# port links, and its source, which make sdl builds for the Linux
+# archives (a Linux target links the system's). 9.01 takes Watcom's
+# patches B to D of 1992, each a level, in their order, as WinWorld's
+# floppies hold level A: LBA.EXE links level D's library. They lie on
+# Walnut Creek's Hobbes OS/2 CD of October 1993, which discmaster
+# serves, and in archive.org's collection of Watcom's media, which make
+# fetch tries next. WinWorld's mirror serves an archive to a client once
+# the site's download link has sent it there: its URLs are those links.
 W901_VERSION=9.01
 W901_URL=https://winworldpc.com/download/caed08b0-8d27-11ec-84e0-0200008a0da4/from/c39ac2af-c381-c2bf-1b25-11c3a4e284a2
 W901_SHA256=b90d7b6d668f8eec196fae70f6e568a0f2563f181253bc331f2165f46367183c
@@ -50,10 +52,17 @@ JWASM_VERSION=2.20
 JWASM_URL=https://github.com/Baron-von-Riedesel/JWasm/archive/refs/tags/v$(JWASM_VERSION).tar.gz
 JWASM_SHA256=a9b78dfe18af47ea9eb55fdee0bf1fb5b8b3d9a8f3d0a490cf6b2b984151ccde
 
+SDL_VERSION=3.4.22
+SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-$(SDL_VERSION)/SDL3-devel-$(SDL_VERSION)-mingw.tar.gz
+SDL_SHA256=ae41d22d9ce52214e9d691415caaa1205d9e3eedd0a903a87b0202dba73975c0
+SDLSRC_URL=https://github.com/libsdl-org/SDL/releases/download/release-$(SDL_VERSION)/SDL3-$(SDL_VERSION).tar.gz
+SDLSRC_SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+
 # DL holds the downloads, each named by its version, and TOOLS the
 # tools: Watcom C 9.01, 9.5b and 10.0a's library and linker in W901, W95
 # and W100A, MASM 6.11 in MASM and TASM 3.1 in TASM, where dos/watcom
-# installs them, OpenWatcom 2 in OW2, JWasm in JWASMEXE.
+# installs them, OpenWatcom 2 in OW2, JWasm in JWASMEXE, SDL3 in SDLDIR
+# for Windows and in SDLSO for Linux.
 DL=$(LBATMP)/downloads
 TOOLS=$(LBATMP)/tools
 W901_7Z=$(DL)/watcom-$(W901_VERSION).7z
@@ -64,6 +73,8 @@ ML_7Z=$(DL)/masm-$(ML_VERSION).7z
 TASM_7Z=$(DL)/bcpp-$(TASM_VERSION).7z
 OW2_TXZ=$(DL)/ow-snapshot-$(OW2_VERSION).tar.xz
 JWASM_TGZ=$(DL)/jwasm-$(JWASM_VERSION).tar.gz
+SDL_TGZ=$(DL)/sdl3-devel-$(SDL_VERSION)-mingw.tar.gz
+SDLSRC_TGZ=$(DL)/sdl3-$(SDL_VERSION).tar.gz
 W901=$(TOOLS)/w901
 W95=$(TOOLS)/w95
 W100A=$(TOOLS)/w100a
@@ -71,6 +82,8 @@ MASM=$(TOOLS)/masm
 TASM=$(TOOLS)/tasm
 OW2=$(TOOLS)/ow2
 JWASMEXE=$(TOOLS)/bin/jwasm
+SDLDIR=$(TOOLS)/sdl
+SDLSO=$(TOOLS)/sdl-linux
 
 # Each tool's stamp, named by its version, which make fetch writes once
 # the tool is installed. The rules that run a tool name its stamp, so
@@ -83,10 +96,13 @@ ML_OK=$(TOOLS)/masm-$(ML_VERSION).ok
 TASM_OK=$(TOOLS)/tasm-$(TASM_VERSION).ok
 OW2_OK=$(TOOLS)/ow2-$(OW2_VERSION).ok
 JWASM_OK=$(TOOLS)/jwasm-$(JWASM_VERSION).ok
+SDL_OK=$(TOOLS)/sdl-$(SDL_VERSION).ok
+SDLSO_OK=$(SDLSO)/$(SDL_VERSION).ok
 
-# fetch installs what the target needs: 10.0a's library and linker and
-# the tools that CC names, OpenWatcom 2 and JWasm, or Watcom C 9.01 and
-# its patches, 9.5b, MASM 6.11 and TASM 3.1.
+# fetch installs what the target needs: for DOS 10.0a's library and
+# linker and the tools that CC names, OpenWatcom 2 and JWasm, or Watcom
+# C 9.01 and its patches, 9.5b, MASM 6.11 and TASM 3.1, and for the port
+# on Windows SDL3.
 FETCH_dos=\
 	$(W100A_OK)\
 
@@ -100,12 +116,21 @@ FETCH_watcom=\
 	$(ML_OK)\
 	$(TASM_OK)\
 
-fetch: $(FETCH_$(OS)) $(FETCH_$(CC))
+FETCH_windows_gcc=\
+	$(SDL_OK)\
 
-ifeq ($(filter fetch,$(MAKECMDGOALS)),)
+fetch: $(FETCH_$(OS)) $(FETCH_$(CC)) $(FETCH_$(OS)_$(CC))
+
+# sdl builds the SDL3 that make dist packs for Linux, both widths at
+# once, in a Debian 12 container (tools/mksdl).
+sdl: $(SDLSO_OK)
+
+ifeq ($(filter fetch sdl,$(MAKECMDGOALS)),)
 # Outside make fetch a stamp that is missing stops the build.
-$(JWASM_OK) $(W901_OK) $(W95_OK) $(W100A_OK) $(ML_OK) $(TASM_OK) $(OW2_OK):
+$(JWASM_OK) $(W901_OK) $(W95_OK) $(W100A_OK) $(ML_OK) $(TASM_OK) $(OW2_OK) $(SDL_OK):
 	@echo "no $@: run make fetch OS=$(OS) ARCH=$(ARCH) CC=$(CC)" >&2; exit 1
+$(SDLSO_OK):
+	@echo "no $@: run make sdl in Debian 12, as tools/mksdl says" >&2; exit 1
 else
 # CURL downloads a URL, and tries again when the network or the server
 # fails.
@@ -146,6 +171,10 @@ $(OW2_TXZ): FORCE
 	$(call FETCH,$(OW2_URL),$(OW2_SHA256))
 $(JWASM_TGZ): FORCE
 	$(call FETCH,$(JWASM_URL),$(JWASM_SHA256))
+$(SDL_TGZ): FORCE
+	$(call FETCH,$(SDL_URL),$(SDL_SHA256))
+$(SDLSRC_TGZ): FORCE
+	$(call FETCH,$(SDLSRC_URL),$(SDLSRC_SHA256))
 
 # Watcom C 9.01 and 9.5b installed from their floppies by their own
 # INSTALL.EXE in DOSBox, 9.01's patches then applied in order by their
@@ -201,4 +230,16 @@ $(JWASM_OK): $(JWASM_TGZ)
 	cp $(TOOLS)/jwasm-src/build/GccUnixR/jwasm $(JWASMEXE)
 	touch $@
 
+# SDL3 for mingw-w64, each architecture under mingw-w64's name for it.
+$(SDL_OK): $(SDL_TGZ)
+	rm -f $(TOOLS)/sdl-*.ok
+	$(call CHECK,$(SDL_SHA256))
+	rm -rf $(SDLDIR) && mkdir -p $(SDLDIR) && tar -xzf $< -C $(SDLDIR) --strip-components=1
+	touch $@
+
+# SDL3 for Linux, whose directory holds its stamp.
+$(SDLSO_OK): $(SDLSRC_TGZ)
+	$(call CHECK,$(SDLSRC_SHA256))
+	tools/mksdl $< $(SDLSO)
+	touch $@
 endif

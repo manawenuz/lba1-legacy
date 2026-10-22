@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+#
+# mksdl: the SDL3 of the Linux archives, built from its source.
+#
+#     tools/mksdl source.tar.gz dir
+#
+# It runs as root in a Debian 12 container, whose C library is old enough
+# for the systems the games run on: CI's, or one started here with
+#
+#     podman run --rm -v "${PWD%/*}:/src" -w "/src/${PWD##*/}" debian:12 \
+#         sh -c 'apt-get update && apt-get -y install make curl && make sdl'
+#
+# It installs a compiler and the headers of the desktop's libraries in the
+# container, builds libSDL3.so.0 for each width and leaves it in dir/386
+# and dir/amd64, with SDL's licence, LICENSE.txt, in dir. SDL opens the
+# desktop's libraries as it runs and links the C library alone: mksdl
+# fails where a library came out otherwise, or lacks a part in PARTS.
+
+set -Eeuo pipefail
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+
+PARTS=(SDL_VIDEO_DRIVER_X11 SDL_VIDEO_DRIVER_WAYLAND HAVE_LIBDECOR_H
+	SDL_VIDEO_OPENGL_GLX SDL_VIDEO_OPENGL_EGL SDL_VIDEO_VULKAN
+	SDL_AUDIO_DRIVER_PIPEWIRE SDL_AUDIO_DRIVER_PULSEAUDIO SDL_AUDIO_DRIVER_ALSA
+	HAVE_LIBUDEV_H HAVE_LIBUSB HAVE_DBUS_DBUS_H)
+HEADERS=(libasound2-dev libdbus-1-dev libdecor-0-dev libdrm-dev libegl-dev
+	libgbm-dev libgl-dev libgles-dev libpipewire-0.3-dev libpulse-dev
+	libudev-dev libusb-1.0-0-dev libwayland-dev libx11-dev libxcursor-dev
+	libxext-dev libxfixes-dev libxi-dev libxkbcommon-dev libxrandr-dev
+	libxss-dev libxtst-dev)
+
+(( $# == 2 )) || { echo "usage: mksdl source.tar.gz dir" >&2; exit 2; }
+[[ $(id -u) == 0 && $(. /etc/os-release && echo "$ID$VERSION_ID") == debian12 ]] ||
+	{ echo "mksdl: it builds as root in a Debian 12 container, as its head says" >&2; exit 1; }
+tgz=$(realpath -- "$1")
+dir=$(realpath -m -- "$2")
+
+dpkg --add-architecture i386
+apt-get -q update
+apt-get -q -y --no-install-recommends install cmake gcc-multilib ninja-build \
+	pkg-config "${HEADERS[@]}" "${HEADERS[@]/%/:i386}"
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/src"
+tar -xzf "$tgz" -C "$work/src" --strip-components=1
+
+# build arch triplet flag...: one width's library, the compiler's flags last
+build() {
+	local arch=$1 triplet=$2 b=$work/$1 so p
+	shift 2
+	PKG_CONFIG_LIBDIR=/usr/lib/$triplet/pkgconfig:/usr/share/pkgconfig \
+	CFLAGS="$* -ffile-prefix-map=$work/src=. -ffile-prefix-map=$b=." \
+		cmake -S "$work/src" -B "$b" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_LIBRARY_PATH="/usr/lib/$triplet" -DSDL_STATIC=OFF \
+		-DSDL_TEST_LIBRARY=OFF -DSDL_INSTALL=OFF -DSDL_RPATH=OFF
+	for p in "${PARTS[@]}"; do
+		grep -q "^#define $p\b" "$b"/include-config-*/build_config/SDL_build_config.h ||
+			{ echo "mksdl: $arch: no $p" >&2; exit 1; }
+	done
+	cmake --build "$b"
+	so=$dir/$arch/libSDL3.so.0
+	mkdir -p "$dir/$arch"
+	strip --strip-unneeded -o "$so" "$b/libSDL3.so.0"
+	chmod 644 "$so"
+	if objdump -p "$so" | awk '$1 == "NEEDED" { print $2 }' | grep -v -x 'lib[cm]\.so\.6'; then
+		echo "mksdl: $arch: libSDL3.so.0 links these" >&2
+		exit 1
+	fi
+	echo "mksdl: $arch: $(objdump -T "$so" | grep -o 'GLIBC_[0-9.]*' | sort -u -V | tail -n 1)"
+}
+
+rm -rf -- "$dir"
+build amd64 x86_64-linux-gnu -m64
+build 386 i386-linux-gnu -m32
+cp "$work/src/LICENSE.txt" "$dir/"

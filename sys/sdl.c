@@ -1,0 +1,739 @@
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include "dat.h"
+#include "fns.h"
+
+/*
+ * SDL3, which no other file knows: the window and what it shows, the
+ * keyboard's events, the clock, and the start of the program.
+ */
+
+enum
+{
+	Width = 640,
+	Height = 480,
+	Ext = 0x100,	/* an extended key: E0 before its code */
+	Up = 0x80,	/* a key's release, its code's top bit */
+	Again = 2000,	/* ms from a sound device that failed to open to the next try */
+	Nalert = 2048,	/* a message's bytes at most, its files' and its folder's names among them */
+};
+
+static const char title[] = "Little Big Adventure";	/* the window's, and the messages' */
+static SDL_Window *window;
+static SDL_Renderer *renderer;
+static SDL_Texture *texture;	/* the screen as shown (maketexture) */
+static Vga last;	/* the video memory, the DAC and the mode last shown */
+static int stale = 1;	/* the window lacks them */
+static int dummy;	/* SDL's dummy video, where nothing shows */
+static int textinput;	/* SDL's text input on */
+static int lastscan;	/* the last key pressed, for its text */
+static SDL_AtomicInt polled;	/* SDL's ticks at the last poll */
+static SDL_AtomicInt ending;	/* the program's end begun */
+static int recorded;	/* the run records its input or replays it, without a box for the player */
+static SDL_TimerID watchid;	/* the watchdog's timer */
+static SDL_Mutex *wlock;	/* files.c's writer's lock, and its condition */
+static SDL_Condition *wcond;
+static SDL_Thread *wthread;
+
+/*
+ * The organisation and the application that name the preferences'
+ * folder SDL makes: Adeline\Little Big Adventure in the user's AppData
+ * on Windows, lba1 in XDG_DATA_HOME or ~/.local/share elsewhere, SDL
+ * leaving out an empty organisation.
+ */
+#ifdef _WIN32
+static const char preforg[] = "Adeline";
+static const char prefapp[] = "Little Big Adventure";
+#else
+static const char preforg[] = "";
+static const char prefapp[] = "lba1";
+#endif
+
+/*
+ * The screen's scale mode: SDL 3.4's pixel art mode, which draws each
+ * pixel the same size at any scale and blends the line between two,
+ * where the headers name it, the nearest pixel otherwise. maketexture
+ * takes the nearest pixel too from a library older than 3.4, which a
+ * build on 3.4's headers may run on.
+ */
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+static const SDL_ScaleMode scalemode = SDL_SCALEMODE_PIXELART;
+#else
+static const SDL_ScaleMode scalemode = SDL_SCALEMODE_NEAREST;
+#endif
+
+/* SDL's scan codes, USB's, to the PC keyboard's (XT set 1) */
+static const uint16_t xt[SDL_SCANCODE_COUNT] = {
+	[SDL_SCANCODE_A] = 0x1E, [SDL_SCANCODE_B] = 0x30, [SDL_SCANCODE_C] = 0x2E,
+	[SDL_SCANCODE_D] = 0x20, [SDL_SCANCODE_E] = 0x12, [SDL_SCANCODE_F] = 0x21,
+	[SDL_SCANCODE_G] = 0x22, [SDL_SCANCODE_H] = 0x23, [SDL_SCANCODE_I] = 0x17,
+	[SDL_SCANCODE_J] = 0x24, [SDL_SCANCODE_K] = 0x25, [SDL_SCANCODE_L] = 0x26,
+	[SDL_SCANCODE_M] = 0x32, [SDL_SCANCODE_N] = 0x31, [SDL_SCANCODE_O] = 0x18,
+	[SDL_SCANCODE_P] = 0x19, [SDL_SCANCODE_Q] = 0x10, [SDL_SCANCODE_R] = 0x13,
+	[SDL_SCANCODE_S] = 0x1F, [SDL_SCANCODE_T] = 0x14, [SDL_SCANCODE_U] = 0x16,
+	[SDL_SCANCODE_V] = 0x2F, [SDL_SCANCODE_W] = 0x11, [SDL_SCANCODE_X] = 0x2D,
+	[SDL_SCANCODE_Y] = 0x15, [SDL_SCANCODE_Z] = 0x2C,
+	[SDL_SCANCODE_1] = 0x02, [SDL_SCANCODE_2] = 0x03, [SDL_SCANCODE_3] = 0x04,
+	[SDL_SCANCODE_4] = 0x05, [SDL_SCANCODE_5] = 0x06, [SDL_SCANCODE_6] = 0x07,
+	[SDL_SCANCODE_7] = 0x08, [SDL_SCANCODE_8] = 0x09, [SDL_SCANCODE_9] = 0x0A,
+	[SDL_SCANCODE_0] = 0x0B,
+	[SDL_SCANCODE_RETURN] = 0x1C, [SDL_SCANCODE_ESCAPE] = 0x01,
+	[SDL_SCANCODE_BACKSPACE] = 0x0E, [SDL_SCANCODE_TAB] = 0x0F,
+	[SDL_SCANCODE_SPACE] = 0x39, [SDL_SCANCODE_MINUS] = 0x0C,
+	[SDL_SCANCODE_EQUALS] = 0x0D, [SDL_SCANCODE_LEFTBRACKET] = 0x1A,
+	[SDL_SCANCODE_RIGHTBRACKET] = 0x1B, [SDL_SCANCODE_BACKSLASH] = 0x2B,
+	[SDL_SCANCODE_NONUSHASH] = 0x2B, [SDL_SCANCODE_SEMICOLON] = 0x27,
+	[SDL_SCANCODE_APOSTROPHE] = 0x28, [SDL_SCANCODE_GRAVE] = 0x29,
+	[SDL_SCANCODE_COMMA] = 0x33, [SDL_SCANCODE_PERIOD] = 0x34,
+	[SDL_SCANCODE_SLASH] = 0x35, [SDL_SCANCODE_CAPSLOCK] = 0x3A,
+	[SDL_SCANCODE_F1] = 0x3B, [SDL_SCANCODE_F2] = 0x3C, [SDL_SCANCODE_F3] = 0x3D,
+	[SDL_SCANCODE_F4] = 0x3E, [SDL_SCANCODE_F5] = 0x3F, [SDL_SCANCODE_F6] = 0x40,
+	[SDL_SCANCODE_F7] = 0x41, [SDL_SCANCODE_F8] = 0x42, [SDL_SCANCODE_F9] = 0x43,
+	[SDL_SCANCODE_F10] = 0x44, [SDL_SCANCODE_F11] = 0x57, [SDL_SCANCODE_F12] = 0x58,
+	[SDL_SCANCODE_SCROLLLOCK] = 0x46,
+	[SDL_SCANCODE_INSERT] = Ext|0x52, [SDL_SCANCODE_HOME] = Ext|0x47,
+	[SDL_SCANCODE_PAGEUP] = Ext|0x49, [SDL_SCANCODE_DELETE] = Ext|0x53,
+	[SDL_SCANCODE_END] = Ext|0x4F, [SDL_SCANCODE_PAGEDOWN] = Ext|0x51,
+	[SDL_SCANCODE_RIGHT] = Ext|0x4D, [SDL_SCANCODE_LEFT] = Ext|0x4B,
+	[SDL_SCANCODE_DOWN] = Ext|0x50, [SDL_SCANCODE_UP] = Ext|0x48,
+	[SDL_SCANCODE_NUMLOCKCLEAR] = 0x45, [SDL_SCANCODE_KP_DIVIDE] = Ext|0x35,
+	[SDL_SCANCODE_KP_MULTIPLY] = 0x37, [SDL_SCANCODE_KP_MINUS] = 0x4A,
+	[SDL_SCANCODE_KP_PLUS] = 0x4E, [SDL_SCANCODE_KP_ENTER] = Ext|0x1C,
+	[SDL_SCANCODE_KP_1] = 0x4F, [SDL_SCANCODE_KP_2] = 0x50, [SDL_SCANCODE_KP_3] = 0x51,
+	[SDL_SCANCODE_KP_4] = 0x4B, [SDL_SCANCODE_KP_5] = 0x4C, [SDL_SCANCODE_KP_6] = 0x4D,
+	[SDL_SCANCODE_KP_7] = 0x47, [SDL_SCANCODE_KP_8] = 0x48, [SDL_SCANCODE_KP_9] = 0x49,
+	[SDL_SCANCODE_KP_0] = 0x52, [SDL_SCANCODE_KP_PERIOD] = 0x53,
+	[SDL_SCANCODE_NONUSBACKSLASH] = 0x56,
+	[SDL_SCANCODE_LCTRL] = 0x1D, [SDL_SCANCODE_LSHIFT] = 0x2A,
+	[SDL_SCANCODE_LALT] = 0x38, [SDL_SCANCODE_RCTRL] = Ext|0x1D,
+	[SDL_SCANCODE_RSHIFT] = 0x36, [SDL_SCANCODE_RALT] = Ext|0x38,
+};
+
+/*
+ * The BIOS's words for the keys that type no character (its function
+ * 0, which GetAscii called): scan code and character, 0 for most.
+ */
+static const struct {
+	uint8_t	scan;
+	uint16_t	word;
+} biosspecial[] = {
+	{0x01, 0x011B}, {0x0E, 0x0E08}, {0x0F, 0x0F09}, {0x1C, 0x1C0D},
+	{0x48, 0x4800}, {0x50, 0x5000}, {0x4B, 0x4B00}, {0x4D, 0x4D00},
+	{0x47, 0x4700}, {0x4F, 0x4F00}, {0x49, 0x4900}, {0x51, 0x5100},
+	{0x52, 0x5200}, {0x53, 0x5300},
+	{0x3B, 0x3B00}, {0x3C, 0x3C00}, {0x3D, 0x3D00}, {0x3E, 0x3E00},
+	{0x3F, 0x3F00}, {0x40, 0x4000}, {0x41, 0x4100}, {0x42, 0x4200},
+	{0x43, 0x4300}, {0x44, 0x4400}, {0x57, 0x8500}, {0x58, 0x8600},
+};
+
+/* CP437's upper half, in Unicode */
+static const uint16_t cp437[128] = {
+	0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
+	0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
+	0x00C9, 0x00E6, 0x00C6, 0x00F4, 0x00F6, 0x00F2, 0x00FB, 0x00F9,
+	0x00FF, 0x00D6, 0x00DC, 0x00A2, 0x00A3, 0x00A5, 0x20A7, 0x0192,
+	0x00E1, 0x00ED, 0x00F3, 0x00FA, 0x00F1, 0x00D1, 0x00AA, 0x00BA,
+	0x00BF, 0x2310, 0x00AC, 0x00BD, 0x00BC, 0x00A1, 0x00AB, 0x00BB,
+	0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556,
+	0x2555, 0x2563, 0x2551, 0x2557, 0x255D, 0x255C, 0x255B, 0x2510,
+	0x2514, 0x2534, 0x252C, 0x251C, 0x2500, 0x253C, 0x255E, 0x255F,
+	0x255A, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256C, 0x2567,
+	0x2568, 0x2564, 0x2565, 0x2559, 0x2558, 0x2552, 0x2553, 0x256B,
+	0x256A, 0x2518, 0x250C, 0x2588, 0x2584, 0x258C, 0x2590, 0x2580,
+	0x03B1, 0x00DF, 0x0393, 0x03C0, 0x03A3, 0x03C3, 0x00B5, 0x03C4,
+	0x03A6, 0x0398, 0x03A9, 0x03B4, 0x221E, 0x03C6, 0x03B5, 0x2229,
+	0x2261, 0x00B1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00F7, 0x2248,
+	0x00B0, 0x2219, 0x00B7, 0x221A, 0x207F, 0x00B2, 0x25A0, 0x00A0,
+};
+
+/*
+ * alert: a line for the player, on stderr and, as a program started from
+ * a desktop shows none, in a box, the game's window hidden and the
+ * watchdog waiting, but for a record's run and a replay. With again set
+ * the box asks whether to try once more: 1 but where the player answers
+ * to go without, as a box closed answers nothing, else 0.
+ */
+int
+alert(int again, char *fmt, ...)
+{
+	static const SDL_MessageBoxButtonData close[] = {
+		{SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "Close"},
+	};
+	static const SDL_MessageBoxButtonData retry[] = {	/* the first has zenity's focus */
+		{SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Try again"},
+		{0, 0, "Quit without saving"},
+	};
+	SDL_MessageBoxData box;
+	char text[Nalert];
+	va_list arg;
+	int id, ok, was;
+
+	va_start(arg, fmt);
+	vsnprintf(text, sizeof text, fmt, arg);
+	va_end(arg);
+	fprintf(stderr, "lba: %s\n", text);
+	if (recorded)
+		return 0;
+	was = SDL_SetAtomicInt(&ending, 1);
+	if (window != NULL)
+		SDL_HideWindow(window);
+	memset(&box, 0, sizeof box);
+	box.flags = SDL_MESSAGEBOX_ERROR;
+	box.title = title;
+	box.message = text;
+	box.buttons = again ? retry : close;
+	box.numbuttons = again ? (int)SDL_arraysize(retry) : (int)SDL_arraysize(close);
+	id = 1;
+	ok = SDL_ShowMessageBox(&box, &id);
+	SDL_SetAtomicInt(&polled, (int)SDL_GetTicks());
+	SDL_SetAtomicInt(&ending, was);
+	return again && ok && id != 0;
+}
+
+/* fatal: a fault the program cannot go on from told to the player, and its end. */
+void
+fatal(char *fmt, ...)
+{
+	char text[Nalert];
+	va_list arg;
+
+	va_start(arg, fmt);
+	vsnprintf(text, sizeof text, fmt, arg);
+	va_end(arg);
+	alert(0, "%s", text);
+	portexit(1);
+}
+
+/*
+ * A loop that waits without idle hangs the game, since only pumping moves
+ * the clocks and the keys: say so when no events were taken for 2 s. A
+ * replay waits on nothing outside it, so that such a loop never ends
+ * there: after 10 s it is ended, a failure. The program's end, where the
+ * writer puts the last files on the disk without a pump, has 60 s.
+ */
+static Uint32 SDLCALL
+watchdog(void *arg, SDL_TimerID id, Uint32 interval)
+{
+	static int warned;
+	unsigned t, p;
+
+	USED(arg);
+	USED(id);
+	/* the last poll read before the clock, which cannot then be the earlier */
+	p = (unsigned)SDL_GetAtomicInt(&polled);
+	t = (unsigned)SDL_GetTicks() - p;
+	if (SDL_GetAtomicInt(&ending)) {
+		if (t >= 60000 && playing()) {
+			fprintf(stderr, "lba: the replay's end hangs: ended\n");
+			_Exit(1);
+		}
+		return interval;
+	}
+	if (t < 2000)
+		warned = 0;
+	else if (!warned) {
+		fprintf(stderr, "lba: no events taken for %u ms: a loop waits without idle\n", t);
+		warned = 1;
+	}
+	if (t >= 10000 && playing()) {
+		fprintf(stderr, "lba: the replay hangs: ended\n");
+		_Exit(1);
+	}
+	return interval;
+}
+
+/*
+ * The watchdog started once the start has bound the game's files and
+ * opened the record and the replay, which it reads from its thread, its
+ * clock from now.
+ */
+static void
+startwatch(void)
+{
+	SDL_SetAtomicInt(&polled, (int)SDL_GetTicks());
+	watchid = SDL_AddTimer(500, watchdog, NULL);
+}
+
+/* portexit is the C library's exit for the port: the program's end, which the watchdog lets run. */
+void
+portexit(int status)
+{
+	SDL_SetAtomicInt(&ending, 1);
+	exit(status);
+}
+
+/* The writer's lock, for files.c: its calls on SDL's mutex and condition. */
+static void
+writehook(int op)
+{
+	switch (op) {
+	case Wlock:
+		SDL_LockMutex(wlock);
+		break;
+	case Wunlock:
+		SDL_UnlockMutex(wlock);
+		break;
+	case Wwait:
+		SDL_WaitCondition(wcond, wlock);
+		break;
+	case Wwake:
+		SDL_BroadcastCondition(wcond);
+		break;
+	default:
+		fprintf(stderr, "lba: the writer's lock called with %d\n", op);
+		break;
+	}
+}
+
+static int SDLCALL
+writing(void *arg)
+{
+	USED(arg);
+	writer();
+	return 0;
+}
+
+/*
+ * The preferences' last files written and the writer's thread ended,
+ * before SDL_Quit and at exit, under the watchdog's watch of the
+ * program's end, which then stops. A request to end changes nothing
+ * meanwhile (holdterm), so that every save asked reaches the disk.
+ */
+static void
+endwriter(void)
+{
+	char err[Nalert];
+
+	SDL_SetAtomicInt(&ending, 1);
+	holdterm(1);
+	while (endwrites(err, sizeof err) < 0 && alert(1, "%s", err))
+		;
+	if (wthread != NULL) {
+		SDL_WaitThread(wthread, NULL);
+		wthread = NULL;
+	}
+	setwriter(NULL);
+	holdterm(0);
+	SDL_DestroyCondition(wcond);
+	SDL_DestroyMutex(wlock);
+	wcond = NULL;
+	wlock = NULL;
+	if (watchid != 0) {
+		SDL_RemoveTimer(watchid);
+		watchid = 0;
+	}
+}
+
+/*
+ * The writer of the preferences' files and reader of the game's data
+ * files (files.c), on a thread of its own, so that the disk's waits
+ * fall outside the game's, or on SDL's failure to make it the files
+ * written at once. Its end at exit comes after the record's
+ * (recordinput), registered later.
+ */
+static void
+startwriter(void)
+{
+	atexit(endwriter);
+	wlock = SDL_CreateMutex();
+	wcond = SDL_CreateCondition();
+	if (wlock != NULL && wcond != NULL) {
+		setwriter(writehook);
+		wthread = SDL_CreateThread(writing, "writer", NULL);
+		if (wthread != NULL)
+			return;
+		setwriter(NULL);
+	}
+	fprintf(stderr, "lba: no writer thread, the files written at once: %s\n", SDL_GetError());
+	SDL_DestroyCondition(wcond);
+	SDL_DestroyMutex(wlock);
+	wcond = NULL;
+	wlock = NULL;
+}
+
+void
+sdlclose(void)
+{
+	endwriter();
+	SDL_Quit();
+}
+
+/*
+ * SDL and the window. The signals stay timer.c's: SDL would make them a
+ * quit event, which a busy loop never reads. A display that scales its
+ * windows gives this one every pixel it has, in place of a picture drawn
+ * smaller and enlarged.
+ */
+static void
+sdlinit(void)
+{
+	/* An identifier would become the window's class on X11, in place of the program's file name. */
+	SDL_SetAppMetadata(title, NULL, NULL);
+	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+	if (!SDL_Init(SDL_INIT_VIDEO))
+		fatal("SDL_Init: %s", SDL_GetError());
+	dummy = SDL_GetCurrentVideoDriver() != NULL && strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0;
+	if (!SDL_CreateWindowAndRenderer(title, 2*Width, 2*Height,
+	    SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &window, &renderer))
+		fatal("SDL_CreateWindowAndRenderer: %s", SDL_GetError());
+	/*
+	 * After the exit handlers the graphics driver registered as the
+	 * window was made, so that SDL ends before them: NVIDIA's EGL takes
+	 * itself down in its own, and the renderer's end then calls it.
+	 */
+	atexit(sdlclose);
+	SDL_StopTextInput(window);
+	startwriter();
+}
+
+/* The renderer's drawing as large as the screen, letterboxed in the window. */
+static void
+logical(void)
+{
+	SDL_SetRenderLogicalPresentation(renderer, Width, Height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+}
+
+/* The screen's texture, or a new one in its place. */
+static void
+maketexture(void)
+{
+	SDL_DestroyTexture(texture);
+	texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888,
+		SDL_TEXTUREACCESS_STREAMING, Width, Height);
+	if (texture == NULL)
+		fatal("SDL_CreateTexture: %s", SDL_GetError());
+	if (SDL_GetVersion() < SDL_VERSIONNUM(3, 4, 0) || !SDL_SetTextureScaleMode(texture, scalemode))
+		SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+	stale = 1;
+}
+
+/*
+ * The window's renderer made again, and its texture, which goes with it,
+ * where the display's driver was lost with the one before.
+ */
+static void
+rerender(void)
+{
+	SDL_DestroyRenderer(renderer);
+	texture = NULL;
+	renderer = SDL_CreateRenderer(window, NULL);
+	if (renderer == NULL)
+		fatal("SDL_CreateRenderer: %s", SDL_GetError());
+	logical();
+	maketexture();
+}
+
+uint64_t
+sdlnanos(void)
+{
+	return SDL_GetTicksNS();
+}
+
+void
+sdlsleep(uint64_t ns)
+{
+	SDL_DelayNS(ns);
+}
+
+/* The DAC's 256 colours at pal as XRGB8888, their 6 bits widened to 8 as DOSBox shows them. */
+static void
+dacrgb(uint32_t *pal)
+{
+	uint32_t c, v;
+	int i, j;
+
+	for (i = 0; i < 256; i++) {
+		c = 0xFF;
+		for (j = 0; j < 3; j++) {
+			v = vga.dac[i][j];
+			c = c<<8 | v<<2 | v>>4;
+		}
+		pal[i] = c;
+	}
+}
+
+/*
+ * The picture's w by h pixels to the texture in the DAC's colours, or -1
+ * where the renderer refuses. The texture's memory, which may be the
+ * display's, is written alone.
+ */
+static int
+paint(int w, int h)
+{
+	uint32_t pal[256], *q;
+	const uint8_t *p;
+	void *pixels;
+	int x, y, pitch;
+
+	if (!SDL_LockTexture(texture, &(SDL_Rect){0, 0, w, h}, &pixels, &pitch))
+		return -1;
+	dacrgb(pal);
+	for (y = 0; y < h; y++) {
+		p = vga.vram + y*w;
+		q = (uint32_t*)((uint8_t*)pixels + y*pitch);
+		for (x = 0; x < w; x++)
+			q[x] = pal[p[x]];
+	}
+	SDL_UnlockTexture(texture);
+	return 0;
+}
+
+/*
+ * Show the screen, unless it is as last shown and the window still has
+ * it. The retrace is timer.c's. Under SDL's dummy video sdlshow returns
+ * at once.
+ */
+void
+sdlshow(void)
+{
+	SDL_FRect src;
+	int w, h;
+
+	if (dummy)
+		return;
+	if (!stale && memcmp(&vga, &last, sizeof vga) == 0)
+		return;
+	stale = 1;
+	w = vga.mode == Mcga ? 320 : Width;
+	h = vga.mode == Mcga ? 200 : Height;
+	if (paint(w, h) < 0)
+		return;
+	stale = 0;
+	last = vga;
+	src = (SDL_FRect){0, 0, w, h};
+	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+	SDL_RenderClear(renderer);
+	SDL_RenderTexture(renderer, texture, &src, NULL);
+	SDL_RenderPresent(renderer);
+}
+
+/*
+ * A key as the keyboard sends it: E0 first for an extended one, the top
+ * bit set on release, and the BIOS's word for one that types no
+ * character. The characters come as text (text).
+ */
+static void
+key(const SDL_KeyboardEvent *e)
+{
+	SDL_Scancode sc;
+	int c, i;
+
+	sc = e->scancode;
+	c = xt[sc];
+	if (c == 0)
+		return;
+	if (c & Ext)
+		keyin(0xE0);
+	keyin((c & 0x7F) | (e->down ? 0 : Up));
+	if (!e->down)
+		return;
+	lastscan = c & 0x7F;
+	/* With Num Lock on the keypad types its digit (text), the BIOS's word alone. */
+	if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_PERIOD && (e->mod & SDL_KMOD_NUM))
+		return;
+	for (i = 0; i < (int)nelem(biosspecial); i++)
+		if (biosspecial[i].scan == lastscan) {
+			wordin(biosspecial[i].word);
+			break;
+		}
+}
+
+/*
+ * Typed text, in CP437, as the BIOS of a PC with the user's keyboard
+ * would have had it, with its key's scan code.
+ */
+static void
+text(const char *s)
+{
+	const uint8_t *p;
+	uint32_t r;
+	int c, i, n;
+
+	for (p = (const uint8_t*)s; *p != 0; p += n) {
+		if (*p < 0x80) {
+			r = *p;
+			n = 1;
+		} else if ((*p & 0xE0) == 0xC0 && p[1] != 0) {
+			r = (uint32_t)(*p & 0x1F)<<6 | (p[1] & 0x3F);
+			n = 2;
+		} else if ((*p & 0xF0) == 0xE0 && p[1] != 0 && p[2] != 0) {
+			r = (uint32_t)(*p & 0x0F)<<12 | (uint32_t)(p[1] & 0x3F)<<6 | (p[2] & 0x3F);
+			n = 3;
+		} else {
+			n = 1;
+			continue;
+		}
+		c = -1;
+		if (r < 0x80)
+			c = (int)r;
+		else
+			for (i = 0; i < 128; i++)
+				if (cp437[i] == r)
+					c = 0x80 + i;
+		if (c >= 0)
+			wordin(lastscan<<8 | c);
+	}
+}
+
+/*
+ * The window's events: the keys, typed text while the game asks for it
+ * (AsciiMode), the window's changes, the renderer's losses, the window's
+ * end.
+ */
+void
+sdlpoll(void)
+{
+	SDL_Event e;
+
+	SDL_SetAtomicInt(&polled, (int)SDL_GetTicks());
+	if ((AsciiMode != 0) != textinput) {
+		textinput = AsciiMode != 0;
+		if (textinput)
+			SDL_StartTextInput(window);
+		else
+			SDL_StopTextInput(window);
+	}
+	while (SDL_PollEvent(&e)) {
+		switch (e.type) {
+		case SDL_EVENT_QUIT:
+			endrun();
+			break;
+		case SDL_EVENT_KEY_DOWN:
+		case SDL_EVENT_KEY_UP:
+			key(&e.key);
+			break;
+		case SDL_EVENT_TEXT_INPUT:
+			text(e.text.text);
+			break;
+		case SDL_EVENT_WINDOW_EXPOSED:
+		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+		case SDL_EVENT_RENDER_TARGETS_RESET:
+			stale = 1;
+			break;
+		case SDL_EVENT_RENDER_DEVICE_RESET:
+			maketexture();
+			break;
+		case SDL_EVENT_RENDER_DEVICE_LOST:
+			rerender();
+			break;
+		}
+	}
+}
+
+static void
+usage(void)
+{
+	alert(0, "usage: lba [-g gamedir]... [-c cd]... [-p prefdir] [-r record | -i record] [-s sums] [-S n[-m[/k]]]");
+	portexit(2);
+}
+
+/*
+ * The directories: the game's (LBA.CFG and the HQR files), one or more,
+ * read in the order given, the CDs, each its root's directory, read in
+ * the order given (CD_LBA, and LBA/ with the movies and the voices),
+ * and the preferences, where everything written goes. By default the
+ * game's is the current one, the CD's the first game directory's
+ * parent, and the preferences SDL's. The configuration file is read
+ * after them from the program's directory (files.c). The input can be
+ * recorded (-r) or played from a record (-i), the screens shown summed
+ * (-s), and the nth, or the nth to the mth (every kth), written as
+ * lban.bmp (-S): replay.c.
+ */
+int
+main(int argc, char *argv[])
+{
+	char *game[Ngame], *cd[Ncd], *pref, *rec, *in, *sums, *e, cdbuf[1024], err[Nalert];
+	const char *base;
+	uint32_t n, m, k;
+	int i, ngame, ncd;
+
+	meminit();
+	ngame = 0;
+	ncd = 0;
+	pref = NULL;
+	rec = NULL;
+	in = NULL;
+	sums = NULL;
+	for (i = 1; i < argc; i++)
+		if (strcmp(argv[i], "-r") == 0 || strcmp(argv[i], "-i") == 0)
+			recorded = 1;
+	for (i = 1; i < argc; i++) {
+		if (argv[i][0] != '-' || argv[i][1] == '\0' || argv[i][2] != '\0' || i+1 >= argc)
+			usage();
+		switch (argv[i][1]) {
+		case 'g':
+			if (ngame == Ngame)
+				fatal("-g given more than %d times", Ngame);
+			game[ngame++] = argv[++i];
+			break;
+		case 'c':
+			if (ncd == Ncd)
+				fatal("-c given more than %d times", Ncd);
+			cd[ncd++] = argv[++i];
+			break;
+		case 'p':
+			pref = argv[++i];
+			break;
+		case 'r':
+			rec = argv[++i];
+			break;
+		case 'i':
+			in = argv[++i];
+			break;
+		case 's':
+			sums = argv[++i];
+			break;
+		case 'S':
+			n = (uint32_t)strtoul(argv[++i], &e, 10);
+			m = n;
+			k = 1;
+			if (*e == '-')
+				m = (uint32_t)strtoul(e+1, &e, 10);
+			if (*e == '/')
+				k = (uint32_t)strtoul(e+1, NULL, 10);
+			shotat(n, m, k);
+			break;
+		default:
+			usage();
+		}
+	}
+	if (rec != NULL && in != NULL)
+		usage();
+	sdlinit();
+	logical();
+	maketexture();
+	if (pref == NULL) {
+		pref = SDL_GetPrefPath(preforg, prefapp);
+		if (pref == NULL)
+			fatal("SDL_GetPrefPath: %s", SDL_GetError());
+	}
+	base = SDL_GetBasePath();
+	if (ngame == 0)
+		game[ngame++] = ".";
+	if (ncd == 0) {
+		if (strlen(game[0]) + 3 >= sizeof cdbuf)
+			fatal("%s: too long a path", game[0]);
+		snprintf(cdbuf, sizeof cdbuf, "%s/..", game[0]);
+		cd[ncd++] = cdbuf;
+	}
+	setdirs(pref, game, ngame, cd, ncd);
+	if (base != NULL && setprogdir(base) < 0)
+		fatal("%s: too long a path", base);
+	if (prefready(err, sizeof err) < 0)
+		alert(0, "the game cannot be saved: %s", err);
+	warmgame();
+	if (rec != NULL)
+		recordinput(rec);
+	if (in != NULL)
+		playinput(in);
+	if (sums != NULL)
+		sumto(sums);
+	startwatch();
+	return lbamain(argc, argv);
+}

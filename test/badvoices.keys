@@ -1,0 +1,20 @@
+# Damaged voice banks (fixtures/badvoices: found's save of scene 98 in
+# preferences whose VOX holds two banks). The island's is a kilobyte of
+# zeros, whose table's length LBA.EXE reads for ever. The game's gives
+# each text a voice of 2 MB, past the 256 KB LBA.EXE has for it. The
+# scene loads, the object of its zone 0 is found, its name shown without
+# its voice, Return ends it, and play goes on.
+sleep 40
+key Down Return
+sleep 3
+key Return
+sleep 12
+shot start
+key space
+sleep 3
+shot found
+sleep 5
+shot text
+key Return
+sleep 4
+shot end
