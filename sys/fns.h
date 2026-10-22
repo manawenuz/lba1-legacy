@@ -78,6 +78,8 @@ void	PalMulti(int16_t, int16_t, uint8_t*);
 
 /* modes.c */
 void	readplatform(char*);
+int32_t	gamekey(char*, char*);
+char*	gamekeyname(int);
 
 /* sdl.c */
 NORETURN FORMAT(1) void	fatal(char*, ...);

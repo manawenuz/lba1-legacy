@@ -1256,6 +1256,36 @@ void	InitProgram()
 #endif
 }
 
+#ifndef	DOS
+/*══════════════════════════════════════════════════════════════════════════*/
+/*
+ * FEATURE: the four advanced options kept from a run to the next, in
+ * lba.cfg's CombatAuto, Shadow, SceZoom and FillDetails, LbaWin 0.8.0's.
+ * LoadAdvancedSettings is TLBA1C.exe 0x421dc0 and SaveAdvancedSettings
+ * 0x421e80. Taken from the Classic 3.2.3.
+ *
+ * FIXED: TLBA1C.exe writes them as it ends alone (ClearAll, 0x421ee0),
+ * so that a run ended while the credits play, which show no shadows,
+ * keeps none. AdvancedOptions writes them as they change.
+ */
+
+void	LoadAdvancedSettings()
+{
+	CombatAuto = (WORD)gamekey( PathConfigFile, "CombatAuto" ) ;
+	Shadow = (WORD)gamekey( PathConfigFile, "Shadow" ) ;
+	SceZoom = (WORD)gamekey( PathConfigFile, "SceZoom" ) ;
+	SetFillDetails( gamekey( PathConfigFile, "FillDetails" ) ) ;
+}
+
+void	SaveAdvancedSettings()
+{
+	Def_WriteValue( PathConfigFile, "CombatAuto", CombatAuto ) ;
+	Def_WriteValue( PathConfigFile, "Shadow", Shadow ) ;
+	Def_WriteValue( PathConfigFile, "SceZoom", SceZoom ) ;
+	Def_WriteValue( PathConfigFile, "FillDetails", FillDetails ) ;
+}
+#endif
+
 /*══════════════════════════════════════════════════════════════════════════*/
 
 void	TheEnd( WORD num, UBYTE *error )
@@ -1395,6 +1425,10 @@ int	main( int argc, char *argv[] )
 // infos from lba.cfg
 
 	ReadVolumeSettings() ;
+
+#ifndef	DOS
+	LoadAdvancedSettings() ;	// FEATURE: the advanced options lba.cfg keeps. Taken from the Classic 3.2.3.
+#endif
 
 	/*
 	 * FIXED: LBA.EXE takes Def_ReadValue's -1, which a missing setup.lst

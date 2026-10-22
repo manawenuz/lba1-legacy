@@ -50,12 +50,16 @@ static Filler details[3][Ntype] = {
 };
 static Filler jump[Ntype] = {triste, tele, copper, bopper, marbre, trans, trame, gouraud, dith};
 
+/* FEATURE: FillDetails is TLBA1C.exe 0x818be4: SetFillDetails' level, which lba.cfg keeps. Taken from the Classic 3.2.3. */
+int32_t	FillDetails = 2;
+
 /* SetFillDetails is s_fillv.asm's SetFillDetails: the fillers of level 0 (fewest), 1 or 2. */
 void
 SetFillDetails(int32_t level)
 {
 	if ((uint32_t)level > 2)
 		level = 2;
+	FillDetails = level;
 	memcpy(jump, details[level], sizeof jump);
 }
 

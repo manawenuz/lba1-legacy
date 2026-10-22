@@ -41,8 +41,11 @@
  * refuses to open leaves it as it is, and so does one written while
  * prefdir refuses to be listed, and one written in a file put in
  * prefdir during the run keeps its other keys. Then LbaWin's settings,
- * as lib386/lib_sys/settings.c reads, forces and writes them. First,
- * the port's keys as readplatform reads them, from sys/lba.cfg, shipped
+ * as lib386/lib_sys/settings.c reads, forces and writes them. The
+ * numbers of the option menu's Advanced Options, as gamekey reads them,
+ * an odd one taking the default. First, the port's keys as readplatform
+ * reads them, and the game's own keys, the Advanced Options', as
+ * gamekey reads them for sources/perso.c, from sys/lba.cfg, shipped
  * beside the program and held as its text, each named there, and from
  * the CD's LBA.CFG, which leaves them out: the same values, the code's
  * defaults being the shipped file's.
@@ -52,6 +55,7 @@ void	setdirs(char*, char**, int, char**, int);
 void	setwriter(void (*)(int));
 int	bindtext(int, char*, const char*, char*, int);
 void	readplatform(char*);
+char*	gamekeyname(int);
 
 
 char	PathConfigFile[260];	/* sys/sys.c's, which cfgtest leaves out */
@@ -59,6 +63,27 @@ int32_t	FlagFullScreen = 1;	/* sys/video.c's, TLBA1C.exe 0x818854's value */
 
 static char *pref;
 static int fails;
+
+/* A line of lba.cfg, the number of the Advanced Options read, and what gamekey gives. */
+static struct {
+	char	*line;
+	char	*key;
+	int32_t	v;
+} numbers[] = {
+	{"CombatAuto: 0\r\n", "CombatAuto", 0},
+	{"combatauto: 1  \r\n", "CombatAuto", 1},
+	{"CombatAuto: 2\r\n", "CombatAuto", 1},
+	{"CombatAuto: OFF\r\n", "CombatAuto", 1},
+	{"SceZoom: 0\r\n", "CombatAuto", 1},	/* missing */
+	{"SceZoom: 0\r\n", "SceZoom", 0},
+	{"SceZoom:\r\n", "SceZoom", 1},
+	{"Shadow: 0\r\n", "Shadow", 0},
+	{"Shadow: 1\r\n", "Shadow", 1},
+	{"Shadow: 3\r\n", "Shadow", 2},
+	{"Shadow: -1\r\n", "Shadow", 2},
+	{"FillDetails: 1\r\n", "FillDetails", 1},
+	{"FillDetails: 10\r\n", "FillDetails", 2},
+};
 
 /* fatal is sys/fns.h's, as sys/sdl.c has it. */
 void
@@ -207,6 +232,20 @@ text(char *name, char *want)
 	}
 }
 
+static void
+number(int i)
+{
+	int32_t v;
+
+	put("N.CFG", numbers[i].line);
+	v = gamekey("N.CFG", numbers[i].key);
+	if (v == numbers[i].v)
+		return;
+	fprintf(stderr, "cfgtest: %s in \"%.*s\": %d where %d was due\n", numbers[i].key,
+		(int)strcspn(numbers[i].line, "\r\n"), numbers[i].line, (int)v, (int)numbers[i].v);
+	fails++;
+}
+
 /*
  * Lines longer than DefString's 256 bytes: a comment before the keys, a
  * key's value and a number's word, each read to its first 255 bytes,
@@ -270,13 +309,15 @@ shipped(char *key, int32_t a, int32_t b)
  * The port's keys of sys/lba.cfg, the program's text of it (lbacfg),
  * and of the CD's LBA.CFG, which leaves them out, read first, while
  * LbaWinSettings and the data the reads keep hold their values at the
- * start: each named in sys/lba.cfg, and the same in both.
+ * start, then the game's own keys (gamekeys) as the game reads them:
+ * each named in sys/lba.cfg, and the same in both.
  */
 static void
 defaults(void)
 {
 	char err[256];
 	int32_t a[nelem(names)], b[nelem(names)];
+	char *key;
 	int i;
 
 	platform("LBA.CFG", a);
@@ -285,6 +326,8 @@ defaults(void)
 	platform("SHIPPED.CFG", b);
 	for (i = 0; i < (int)nelem(names); i++)
 		shipped(names[i], a[i], b[i]);
+	for (i = 0; (key = gamekeyname(i)) != NULL; i++)
+		shipped(key, gamekey("LBA.CFG", key), gamekey("SHIPPED.CFG", key));
 }
 
 static void
@@ -300,6 +343,8 @@ setting(LONG want)
 int
 main(int argc, char **argv)
 {
+	int i;
+
 	if (argc != 3) {
 		fprintf(stderr, "usage: cfgtest prefdir gamedir\n");
 		return 2;
@@ -451,6 +496,9 @@ main(int argc, char **argv)
 	put("S.CFG", "LbaWinSettings: 194\r\n");
 	ReadLbaWinSettings();
 	setting(194);	/* the fades off */
+
+	for (i = 0; i < (int)(sizeof numbers / sizeof numbers[0]); i++)
+		number(i);
 
 	if (fails != 0)
 		return 1;

@@ -18,6 +18,7 @@
 #endif
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -84,5 +85,8 @@ void	framesync(void);
 
 /* A line for the player, on stderr and in a box (sys/sdl.c). */
 int	alert(int, char*, ...);
+
+/* The game's own keys of lba.cfg, each its default where the file leaves it out (sys/modes.c). */
+int32_t	gamekey(char*, char*);
 
 #include "dos.h"

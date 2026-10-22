@@ -132,6 +132,7 @@ LONG    ComputeSphere( LONG xc, LONG yc, LONG rayon )           ;
 #ifndef	DOS
 void    FillVertic( LONG typepoly, LONG coulpoly )              ;
 void    SetFillDetails( LONG level )                            ;
+extern	LONG	FillDetails ;	/* SetFillDetails' level */
 #endif
 /*-----------------------------------------------------------------------------*/
 /*                      Texture.asm                                             */

@@ -2657,6 +2657,14 @@ void	AdvancedOptions()
 
 	CopyScreen( Log, Screen ) ;
 
+#ifndef	DOS
+	/* FEATURE: the entries say the options lba.cfg gave, as LbaWin's page does (LbaWin.exe 0x40fae0). Taken from LbaWin 0.8.1. */
+	GameAdvancedMenu[7] = CombatAuto ? 4 : 2 ;
+	GameAdvancedMenu[9] = (UWORD)(31 + 100*(2-FillDetails)) ;
+	GameAdvancedMenu[11] = (UWORD)(32 + 100*(2-Shadow)) ;
+	GameAdvancedMenu[13] = SceZoom ? 33 : 233 ;
+#endif
+
 	while( !flag )
 	{
 		select = DoGameMenu( GameAdvancedMenu ) ;
@@ -2718,6 +2726,9 @@ void	AdvancedOptions()
 				break ;
 */
 		}
+#ifndef	DOS
+		if( !flag )	SaveAdvancedSettings() ;	// FEATURE: the options kept in lba.cfg. Taken from the Classic 3.2.3.
+#endif
 	}
 	CopyScreen( Screen, Log ) ;
 	Flip() ;

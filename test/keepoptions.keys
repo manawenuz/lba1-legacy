@@ -1,0 +1,32 @@
+# The Advanced Options lba.cfg keeps (fixtures/outside, -k 'SaveAnywhere:
+# ON', -k 'CombatAuto: 0', -k 'Shadow: 0', -k 'SceZoom: 0' and -k
+# 'FillDetails: 0'): the page shows Aggressive (Manual), Polygon detail
+# (Low), No shadows and No Scenery Zoom. The zoom put on and the shadows
+# of all taken are written into lba.cfg at once, and the save's scene
+# shows Twinsen with his shadow, his body's colours flat.
+
+sleep 40
+key Down Down Return
+sleep 3
+key Down Down Return
+sleep 3
+shot kept
+key Up
+sleep 1
+key Return
+sleep 1
+key Up
+sleep 1
+key Return
+sleep 1
+shot changed
+key Escape
+sleep 2
+key Escape
+sleep 2
+shot menu
+key Down Return
+sleep 3
+key Return
+sleep 12
+shot scene

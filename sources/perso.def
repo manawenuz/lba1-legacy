@@ -5,6 +5,10 @@ extern int32_t MainLoop(void);
 extern void ReadVolumeSettings(void);
 extern void WriteVolumeSettings(void);
 extern void InitProgram(void);
+#ifndef	DOS
+extern void LoadAdvancedSettings(void);
+extern void SaveAdvancedSettings(void);
+#endif
 extern void TheEnd(int16_t ,unsigned char *);
 extern void Message(unsigned char *,int16_t );
 extern int main(int ,char **);
