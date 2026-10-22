@@ -423,6 +423,14 @@ WORD	InitFla( char *name )
 
 		strcpy( string, PathFla ) ;
 		strcat( string, "FLASAMP.HQR" ) ;
+#ifndef	DOS
+		/*
+		 * FEATURE: the movies' samples beside the movies, else by their
+		 * name alone in the game's directories, as DotEmu's InitFla
+		 * names them. Taken from DotEmu 1.06.
+		 */
+		if( !FileSize( string ) )	strcpy( string, "FLASAMP.HQR" ) ;
+#endif
 
 		HQR_Change_Ressource( HQR_Samples, string ) ;
 	}
@@ -534,8 +542,23 @@ void PlayAnimFla(char *name_anim)
 	SetInputContext( 1 ) ;	// FEATURE: the pad's keys the menus' (SetInputContext), as the Classic's PlayAnimFla sets them. Taken from the Classic 3.2.3.
 	if( !InitFla( ficname ) )
 	{
+#ifndef	DOS
+		/*
+		 * FEATURE: a movie its path misses sought by its name alone, in
+		 * the game's directories, as DotEmu's PlayAnimFla seeks it.
+		 * Taken from DotEmu 1.06.
+		 */
+		strcpy( ficname, name_anim ) ;
+		AddExt( ficname, ".FLA" ) ;
+		if( !InitFla( ficname ) )
+		{
+			SetInputContext( 0 ) ;
+			return ;
+		}
+#else
 		SetInputContext( 0 ) ;
 		return ;
+#endif
 	}
 
 	if ( strcmp( HeaderFla.Version, VERSION ) == 0 )

@@ -186,3 +186,15 @@ opl3 1 "$what"
 untouched textcfg "$what"
 echo "nodata: $what: \"No CD\""
 
+# a second game directory holding the movies' samples, in FLA or at its
+# root, as DotEmu's trees keep them, which stand in for the CD
+what='with the movies in a game directory'
+mkdir -p movies/FLA samples
+printf 'x' > movies/FLA/FLASAMP.HQR
+start "$what" 0 'HQR Inventory' . pref -g game -g movies -c cd
+same "$what"
+what="with the movies' samples at a game directory's root"
+printf 'x' > samples/FLASAMP.HQR
+start "$what" 0 'HQR Inventory' . pref -g game -g samples -c cd
+same "$what"
+
