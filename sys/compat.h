@@ -35,7 +35,7 @@
  * Functions of Watcom's library, under names of ours: the C libraries
  * lack them, give their names other meanings, or compute them otherwise
  * (rand's sequence, which the menus' fire draws, and qsort's order,
- * which the holomap shows).
+ * which the holomap shows: sys/rand.c and sys/qsort.c).
  */
 #define stricmp		watcomstricmp
 #define strcmpi		watcomstricmp

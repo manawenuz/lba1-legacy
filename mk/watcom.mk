@@ -235,10 +235,29 @@ $(DOSDLL:%=$(O)/%.sym): $(O)/%.sym: $(O)/%.dll tools/wmap2sym.py
 $(DOSDLL:%=$(O)/%.elf): $(O)/%.elf: $(O)/%.sym tools/le2elf.py
 	python3 -I tools/le2elf.py -s $< -f $(O)/$*.fix -o $@ $(O)/$*.dll
 
-# test: the build's sums against the reference and its run to No CD.
-test: all
+ifneq ($(DOSFIXES),)
+# test, with the fixes: the build's sums, the oracles that need its image
+# alone (mk/oracle.mk) and its run to No CD.
+test: all oracles
 	diff dos/$(CC)$(if $(FIXES),-fixes).sums $(O)/lba0.sums
-	dos/nodata -g $(DOS4GW) -x $(O)/lba0.exe
+	$(ORACLE)/oracle $(O)/lba0.elf $(O)/lba0.sym
+	$(ORACLE)/asmoracle $(O)/lba0.elf $(O)/lba0.sym
+	dos/nodata -g $(DOS4GW) -x $(PROGRAM)
 
-# check: lint and test.
+# check, with the fixes: lint and test, then asmoracle on the game's
+# files.
 check: lint test
+	[ -d $(GAMEDIR) ] ||\
+		{ echo "make: no $(GAMEDIR): check runs on the game's files" >&2; exit 1; }
+	$(ORACLE)/asmoracle -g $(GAMEDIR) $(O)/lba0.elf $(O)/lba0.sym
+else
+# test, LBA.EXE's code: the build's sums, and the oracle whose cases
+# hold it as they hold the fixes, the run-time's, then its run to No CD.
+test: all oracles
+	diff dos/$(CC).sums $(O)/lba0.sums
+	$(ORACLE)/oracle $(O)/lba0.elf $(O)/lba0.sym
+	dos/nodata -g $(DOS4GW) -x $(PROGRAM)
+
+# check, LBA.EXE's code: lint and test.
+check: lint test
+endif
