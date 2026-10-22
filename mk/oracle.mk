@@ -10,6 +10,7 @@
 #	fmoracle	the CD's OPL3 driver against sys/xmidi.c and sys/yamaha.c
 #	aweoracle	the CD's AWE32 driver against sys/xmidi.c and sys/awe.c
 #	waveoracle	the samples' drivers against sys/wave.c
+#	lba2oracle	LBA2's packer and colour search against ours
 #
 # The others give a module of a DOS build a model of the PC's hardware
 # (tools/oracle/pc.c) and hold it to the module of sys/ in its place:
@@ -177,15 +178,26 @@ ASMSRC=\
 	lib386/lib_svga/s_fillv.c\
 	lib386/lib_svga/texture.c\
 
+LBA2SRC=\
+	tools/oracle/lba2oracle.c\
+	lib386/lib_sys/lzss.c\
+	lib386/lib_sys/compress.c\
+	sources/func.c\
+	lib386/lib_sys/expand.c\
+
 # the headers the oracles read, the game's, the port's and their own,
 # so that a change of one builds every oracle again
 ORACLEHDR=$(wildcard sources/*.h sources/*.def sys/*.h sys/nuked/*.h lib386/*/*.h tools/oracle/*.h)
+LBA2=$(abspath ../lba2-classic/SOURCES)
+# jwasm, which make fetch installs, reads options from JWASM
+unexport JWASM
 
-# oracles builds the oracles.
+# oracles builds the oracles, lba2oracle's own side but its side of
+# LBA2's.
 oracles: $(ORACLE)/oracle $(ORACLE)/fmoracle $(ORACLE)/aweoracle $(ORACLE)/waveoracle\
 	$(ORACLE)/cdoracle $(ORACLE)/keyoracle $(ORACLE)/timeoracle $(ORACLE)/vgaoracle\
 	$(ORACLE)/fileoracle $(ORACLE)/mixoracle $(ORACLE)/memoracle $(ORACLE)/ailoracle\
-	$(ORACLE)/asmoracle
+	$(ORACLE)/asmoracle $(ORACLE)/lba2/ours.o
 
 # asan builds asmoracle-asan.
 asan: $(ORACLE)/asmoracle-asan
@@ -263,12 +275,37 @@ $(ORACLE)/asan/%.o: %.c
 $(ORACLE)/asmoracle-asan: $(ASANOBJ)
 	$(ORACLECC) $(ORACLELDFLAGS) $(ASANFLAGS) -o $@ $(ASANOBJ) -lm
 
+# lba2oracle's own side, ours and the oracle, linked into one object
+$(ORACLE)/lba2/ours.o: $(LBA2SRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) -r -nostdlib -o $@ $(LBA2SRC)
+
+# LBA2's side, its symbols prefixed lba2_: LZSS.CPP as C, over a
+# c_extern.h that gives it LZSS.H alone, COMPRESS.ASM in the flat model
+# with MASM 5.1's structures, FUNC.ASM as it is
+$(ORACLE)/lba2/lba2.o: $(LBA2)/LZSS.CPP $(LBA2)/LZSS.H $(LBA2)/COMPRESS.ASM $(LBA2)/FUNC.ASM $(JWASM_OK)
+	@mkdir -p $(@D)
+	printf '#include "LZSS.H"\n' >$(ORACLE)/lba2/c_extern.h
+	$(ORACLECC) -m32 -w -O2 -fno-strict-aliasing -I$(ORACLE)/lba2 -I$(LBA2) -x c -c -o $(ORACLE)/lba2/lzss.o $(LBA2)/LZSS.CPP
+	sed -e 's/\.MODEL\tSMALL,SYSCALL/.MODEL\tFLAT,SYSCALL/'\
+		-e '0,/^\t\t\t\.386$$/s//&\n\t\t\tOPTION\tOLDSTRUCTS/' $(LBA2)/COMPRESS.ASM >$(ORACLE)/lba2/compress.asm
+	$(JWASMEXE) -q -Cx -Zg -W0 -Djumps= -elf -Fo$(ORACLE)/lba2/compress.o $(ORACLE)/lba2/compress.asm
+	$(JWASMEXE) -q -Cx -Zg -W0 -Djumps= -elf -Fo$(ORACLE)/lba2/func.o $(LBA2)/FUNC.ASM
+	ld -m elf_i386 -r -o $(ORACLE)/lba2/both.o $(ORACLE)/lba2/lzss.o $(ORACLE)/lba2/compress.o $(ORACLE)/lba2/func.o
+	objcopy --prefix-symbols=lba2_ $(ORACLE)/lba2/both.o $@
+
+# JWasm's objects lack .note.GNU-stack: the stack kept unexecutable
+$(ORACLE)/lba2oracle: $(ORACLE)/lba2/ours.o $(ORACLE)/lba2/lba2.o
+	$(ORACLECC) $(ORACLELDFLAGS) -Wl,-z,noexecstack -o $@ $(ORACLE)/lba2/ours.o $(ORACLE)/lba2/lba2.o
+
 # oraclecheck runs the oracles on the game's files in LBATMP: LBA.EXE's
 # image and the CD's drivers as tools/extract writes them.
-oraclecheck: $(ORACLE)/oracle $(ORACLE)/fmoracle $(ORACLE)/aweoracle $(ORACLE)/waveoracle
+oraclecheck: $(ORACLE)/oracle $(ORACLE)/fmoracle $(ORACLE)/aweoracle $(ORACLE)/waveoracle\
+	$(ORACLE)/lba2oracle
 	$(ORACLE)/oracle $(LBATMP)/elf/lba.elf re/lba.exe.sym
 	$(ORACLE)/fmoracle $(LBATMP)/elf/dll/a32sp2fm.elf $(GAMEDIR)/MIDI_SB.HQR $(GAMEDIR)/SAMPLE.OPL
 	$(ORACLE)/aweoracle $(LBATMP)/elf/dll/a32gfx.elf $(GAMEDIR)/MIDI_MI.HQR $(GAMEDIR)/MIDI_SB.HQR -
 	$(ORACLE)/waveoracle -g $(GAMEDIR) $(LBATMP)/elf/dll/w_sb16.elf re/w_sb16.dll.sym
+	$(ORACLE)/lba2oracle -g $(GAMEDIR)
 
 -include $(ASMOBJ:.o=.d) $(ASANOBJ:.o=.d)

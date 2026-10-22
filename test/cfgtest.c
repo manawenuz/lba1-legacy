@@ -46,11 +46,11 @@
  * each with its default, and DesiredDisplayNum. The numbers of the
  * option menu's Advanced Options, as gamekey reads them, an odd one
  * taking the default. First, the port's keys as readplatform reads
- * them, and the game's own keys, SkipLogo and the Advanced Options', as
- * gamekey reads them for sources/perso.c, from sys/lba.cfg, shipped
- * beside the program and held as its text, each named there, and from
- * the CD's LBA.CFG, which leaves them out: the same values, the code's
- * defaults being the shipped file's.
+ * them, and the game's own keys, SaveAnywhere, SkipLogo and the
+ * Advanced Options', as gamekey reads them for sources/perso.c, from
+ * sys/lba.cfg, shipped beside the program and held as its text, each
+ * named there, and from the CD's LBA.CFG, which leaves them out: the
+ * same values, the code's defaults being the shipped file's.
  */
 
 void	setdirs(char*, char**, int, char**, int);

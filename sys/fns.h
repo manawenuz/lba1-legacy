@@ -177,6 +177,7 @@ void	watcomqsort(void*, size_t, size_t, int (*)(const void*, const void*));
 /* rand.c */
 int	watcomrand(void);
 void	watcomsrand(unsigned);
+unsigned	watcomseed(void);
 
 /* sound.c */
 void	soundinit(void);

@@ -96,6 +96,7 @@ struct Gamekey
  * (cfgtest holds the two to each other)
  */
 static Gamekey	gamekeys[] = {
+	{"SaveAnywhere", 1, 0},
 	{"SkipLogo", 1, 0},
 	{"CombatAuto", 1, 1},
 	{"Shadow", 2, 2},

@@ -9,15 +9,16 @@
 # it, and Watcom C/C++ 10.0a, whose qsort both DOS builds link first and
 # whose wlink links Watcom C 9's wave drivers. Then OpenWatcom 2 by the
 # date of its snapshot, JWasm, which assembles OpenWatcom's build's
-# assembly, and SDL3, built for mingw-w64, which a Windows target of the
-# port links, and its source, which make sdl builds for the Linux
-# archives (a Linux target links the system's). 9.01 takes Watcom's
-# patches B to D of 1992, each a level, in their order, as WinWorld's
-# floppies hold level A: LBA.EXE links level D's library. They lie on
-# Walnut Creek's Hobbes OS/2 CD of October 1993, which discmaster
-# serves, and in archive.org's collection of Watcom's media, which make
-# fetch tries next. WinWorld's mirror serves an archive to a client once
-# the site's download link has sent it there: its URLs are those links.
+# assembly and the oracles' copies of LBA2's, and SDL3, built for
+# mingw-w64, which a Windows target of the port links, and its source,
+# which make sdl builds for the Linux archives (a Linux target links the
+# system's). 9.01 takes Watcom's patches B to D of 1992, each a level,
+# in their order, as WinWorld's floppies hold level A: LBA.EXE links
+# level D's library. They lie on Walnut Creek's Hobbes OS/2 CD of
+# October 1993, which discmaster serves, and in archive.org's collection
+# of Watcom's media, which make fetch tries next. WinWorld's mirror
+# serves an archive to a client once the site's download link has sent
+# it there: its URLs are those links.
 W901_VERSION=9.01
 W901_URL=https://winworldpc.com/download/caed08b0-8d27-11ec-84e0-0200008a0da4/from/c39ac2af-c381-c2bf-1b25-11c3a4e284a2
 W901_SHA256=b90d7b6d668f8eec196fae70f6e568a0f2563f181253bc331f2165f46367183c
@@ -101,8 +102,8 @@ SDLSO_OK=$(SDLSO)/$(SDL_VERSION).ok
 
 # fetch installs what the target needs: for DOS 10.0a's library and
 # linker and the tools that CC names, OpenWatcom 2 and JWasm, or Watcom
-# C 9.01 and its patches, 9.5b, MASM 6.11 and TASM 3.1, and for the port
-# on Windows SDL3.
+# C 9.01 and its patches, 9.5b, MASM 6.11 and TASM 3.1, on Linux JWasm,
+# which make check's oracles take, and for the port on Windows SDL3.
 FETCH_dos=\
 	$(W100A_OK)\
 
@@ -116,6 +117,9 @@ FETCH_watcom=\
 	$(ML_OK)\
 	$(TASM_OK)\
 
+FETCH_linux=\
+	$(JWASM_OK)\
+
 FETCH_windows_gcc=\
 	$(SDL_OK)\
 
@@ -126,8 +130,11 @@ fetch: $(FETCH_$(OS)) $(FETCH_$(CC)) $(FETCH_$(OS)_$(CC))
 sdl: $(SDLSO_OK)
 
 ifeq ($(filter fetch sdl,$(MAKECMDGOALS)),)
-# Outside make fetch a stamp that is missing stops the build.
-$(JWASM_OK) $(W901_OK) $(W95_OK) $(W100A_OK) $(ML_OK) $(TASM_OK) $(OW2_OK) $(SDL_OK):
+# Outside make fetch a stamp that is missing stops the build. JWasm comes
+# with every Linux target's fetch, the default's among them.
+$(JWASM_OK):
+	@echo "no $@: run make fetch" >&2; exit 1
+$(W901_OK) $(W95_OK) $(W100A_OK) $(ML_OK) $(TASM_OK) $(OW2_OK) $(SDL_OK):
 	@echo "no $@: run make fetch OS=$(OS) ARCH=$(ARCH) CC=$(CC)" >&2; exit 1
 $(SDLSO_OK):
 	@echo "no $@: run make sdl in Debian 12, as tools/mksdl says" >&2; exit 1

@@ -1,0 +1,18 @@
+# The main menu's cursor, SaveAnywhere: ON (fixtures/outside, -k
+# 'SaveAnywhere: ON'): Escape on the first menu puts it on Quit. The
+# options opened and left, it stands on the first line, as after every
+# submenu, where it came back to Quit.
+
+sleep 40
+hold 0.2
+key Escape
+sleep 2
+shot quit
+key Up
+sleep 1
+key Return
+sleep 2
+shot options
+key Escape
+sleep 2
+shot back

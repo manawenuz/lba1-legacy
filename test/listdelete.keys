@@ -1,0 +1,43 @@
+# The list of saves after a deletion, SaveAnywhere: ON (fixtures/saves:
+# snapdoor's lba.cfg and seven copies of its save, named fay, Cyd, ada,
+# Gus, Bob, eve and Dan). The main menu's Load Game loads ada, and S
+# lists the seven and New Game. There Gus, the last, is deleted, then
+# Cyd, the third: each time the list comes back with its title and a
+# full page of five lines. Escape leaves it.
+
+hold 0.05
+sleep 40
+key Down Return
+sleep 3
+key Return
+hold 0.15
+sleep 12
+key s
+hold 0.05
+sleep 2
+shot list
+key End
+sleep 1
+key Up
+sleep 1
+shot onlast
+key d
+sleep 2
+shot delete
+key Down Return
+sleep 3
+shot afterlast
+key Home
+sleep 1
+key Down
+sleep 1
+key Down
+sleep 1
+key d
+sleep 2
+key Down Return
+sleep 3
+shot afterthird
+key Escape
+sleep 3
+shot left

@@ -85,8 +85,8 @@
  * the root staying the root, and one longer than the port's 1024 bytes
  * is refused.
  *
- * Def_WriteValue's writes and the save manager's copy run as the 1994
- * code runs them.
+ * LBA2's WriteSaveGame, Def_WriteValue's writes and the save manager's
+ * copy run as their own code runs them.
  *
  * Each failure is a line, and filestest exits 1 after any.
  */
@@ -1394,9 +1394,9 @@ touches(void)
 }
 
 /*
- * A save written through a .TMP: the record into the .TMP, its version
- * byte and tail written through OpenReadWrite, the .TMP renamed over the
- * save.
+ * WriteSaveGame's sequence (sources/savegame.c): the record into the
+ * .TMP, its version byte and tail written through OpenReadWrite, the
+ * .TMP renamed over the save.
  */
 static void
 savegame(char *name, const char *rec, char ver, const char *tail)
@@ -1440,7 +1440,7 @@ settlewithout(const char *name)
 }
 
 /*
- * A save written through a .TMP, seen at once and its .TMP gone.
+ * A save as WriteSaveGame writes it, seen at once and its .TMP gone.
  * With the jobs run when the test says, the .TMP's writes are dropped
  * for its rename, so that the disk holds the save alone. Then saved
  * again with the jobs done and still to be taken back, and twice before
