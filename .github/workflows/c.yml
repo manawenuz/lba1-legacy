@@ -211,6 +211,10 @@ jobs:
       run: test/unit build/lba-windows-386
     - name: test/unit windows-amd64-gcc
       run: test/unit build/lba-windows-amd64
+    - name: scaletest direct3d11 windows-386-gcc
+      run: build/lba-windows-386/scaletest.exe direct3d11
+    - name: scaletest direct3d11 windows-amd64-gcc
+      run: build/lba-windows-amd64/scaletest.exe direct3d11
     - name: test/nodata windows-386-gcc
       run: test/nodata -x build/lba-windows-386/lba.exe
     - name: test/nodata windows-amd64-gcc

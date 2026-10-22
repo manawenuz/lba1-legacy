@@ -36,7 +36,11 @@
  * FEATURE: a record keeps the display its run took, "# display WxH"
  * after its first line, which the wide screen takes its shape from, and
  * a replay takes it, a record made before that line replaying as on a
- * display of 640x480. The port's own.
+ * display of 640x480. It keeps the display's frame its run took,
+ * "# frame N" in ns after it, 0 for unknown, which DisplaySync paces
+ * the game's frames by, and a replay takes it, a record made before
+ * that line replaying as on a display of an unknown rate. The port's
+ * own.
  */
 
 static FILE *rec;
@@ -118,15 +122,19 @@ recordinput(char *file)
 }
 
 /*
- * The display w by h the run takes, its window placed, written into the
- * record before any input.
+ * The display w by h the run takes, its window placed, and its frame,
+ * which the pace follows, written into the record before any input.
  */
 void
 recorddisplay(int w, int h)
 {
+	uint64_t f;
+
 	if (rec == NULL)
 		return;
-	fprintf(rec, "# display %dx%d\n", w, h);
+	f = sdlrefresh();
+	setrefresh(f);
+	fprintf(rec, "# display %dx%d\n# frame %" PRIu64 "\n", w, h, f);
 }
 
 /*
@@ -138,13 +146,15 @@ static void
 next(void)
 {
 	char line[128], kind;
-	uint64_t p;
+	uint64_t p, f;
 	unsigned v;
 	int n, w, h;
 
 	while (fgets(line, sizeof line, play) != NULL) {
 		if (sscanf(line, "# display %dx%d", &w, &h) == 2)
 			setdisplay(w, h);
+		if (sscanf(line, "# frame %" SCNu64, &f) == 1)
+			setrefresh(f);
 		if (line[0] == '#' || line[0] == '\n' || line[0] == '\r')
 			continue;
 		v = 0;
@@ -168,6 +178,7 @@ playinput(char *file)
 		fatal("cannot open %s", file);
 	next();
 	setdisplay(640, 480);
+	setrefresh(0);
 }
 
 int

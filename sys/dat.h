@@ -56,6 +56,8 @@ extern int32_t	Screen_X;	/* the screen's width, 640 or Wide_X (video.c) */
 extern int32_t	Screen_Y;	/* its height, 480 */
 extern int32_t	FlagWideScreen;	/* WideScreen ON: the screen Wide_X wide (video.c) */
 extern int32_t	FlagFullScreen;	/* the screen on the whole display, LbaWinFullScreen's (video.c) */
+extern int32_t	FlagIntegerScaling;	/* lba.cfg's IntegerScaling: the screen scaled by whole multiples (video.c) */
+extern int32_t	DesiredDisplayNum;	/* lba.cfg's DesiredDisplayNum: the display the window opens on, from 0 (video.c) */
 extern uint8_t	PalEntries[768];	/* the palette Palette last set, which SkipLogo fades (video.c) */
 extern uint16_t	AsciiMode;	/* the keys passed to the BIOS's buffer too, for GetAscii (keyb.c) */
 extern int32_t	LbaWinSettings;	/* lba.cfg's LbaWinSettings, LbaWin's switches (settings.c) */

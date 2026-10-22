@@ -115,7 +115,7 @@ ARRAYS=\
 # The program's objects, the game's in their link order, and NEWOFILES,
 # those of the new C and the tests.
 OFILES=$(addprefix $(O)/,$(GAME) $(LIBS) $(NEW) $(PORT) $(OPL3) $(ARRAYS))
-NEWOFILES=$(addprefix $(O)/,$(NEW) $(TESTS:%=test/%.o))
+NEWOFILES=$(addprefix $(O)/,$(NEW) $(filter-out test/scaletest.o,$(TESTS:%=test/%.o)))
 
 # TESTS lists the unit tests.
 TESTS=\
@@ -127,6 +127,7 @@ TESTS=\
 	clocktest\
 	cdimagetest\
 	miditest\
+	scaletest\
 
 # The unit tests' objects, each list the test's own first.
 
@@ -196,6 +197,11 @@ MIDITEST=\
 	sys/xmidi.o\
 	sys/yamaha.o\
 	sys/oplio.o\
+
+# scaletest: SDL's renderers' scale modes, which sys/sdl.c gives the
+# screen, held to what each must give (test/scaletest.c).
+SCALETEST=\
+	test/scaletest.o\
 
 # all builds the game, lba.cfg beside it and the unit tests.
 all: $(O)/lba$(EXE) $(O)/lba.cfg $(DLL_$(OS)) $(TESTS:%=$(O)/%$(EXE))
@@ -274,6 +280,9 @@ $(O)/cdimagetest$(EXE): $(addprefix $(O)/,$(CDIMAGETEST)) $(MANIFEST)
 $(O)/miditest$(EXE): $(addprefix $(O)/,$(MIDITEST)) $(MANIFEST)
 	$(LINK) -lm
 
+$(O)/scaletest$(EXE): $(addprefix $(O)/,$(SCALETEST)) $(MANIFEST) $(SDLLIBS_$(OS))
+	$(COMPILE) $(LD) -o $@ $(addprefix $(O)/,$(SCALETEST)) $(MANIFEST) $(SDLLIBS)
+
 # livemusic.so: test/livemusic's preload, which watches the music's
 # stream in play and stalls the game, on Linux alone, as Wine's builds
 # refuse a preload.
@@ -318,6 +327,11 @@ $(addprefix $(O)/,$(GAME) $(LIBS)): $(O)/%.o: %.c
 $(NEWOFILES): $(O)/%.o: %.c
 	@mkdir -p $(@D)
 	$(COMPILE) $(CFLAGS) $(NEWFLAGS) -c -o $@ $<
+
+# scaletest reads SDL's headers.
+$(O)/test/scaletest.o: test/scaletest.c $(SDLDEP_$(OS))
+	@mkdir -p $(@D)
+	$(COMPILE) $(CFLAGS) $(NEWFLAGS) $(SDLCFLAGS) -c -o $@ $<
 
 # The Windows programs' resource, sys/lba.rc: the manifest.
 $(O)/sys/%.res.o: sys/%.rc sys/lba.manifest
