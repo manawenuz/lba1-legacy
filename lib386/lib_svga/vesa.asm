@@ -88,8 +88,18 @@ InitModeVesa		proc
 			mov	ax, ds
 			mov	es, ax			; es = ds (just in case)
 			mov	edi, offset RMI		; registers
+			; FIXED: LBA.EXE leaves CX, the count of stack words
+			; DPMI copies, as its caller had it. Copy none, the
+			; function's registers loaded whole. Taken from the
+			; floppy release.
+IFDEF	FIXES
+			mov	eax, 0300h		; DMPI generate real-mode int
+			mov	ebx, 10h		; int 10h
+			mov	ecx, 0			; 0 words of stack to copy
+ELSE
 			mov	ax, 0300h		; DMPI generate real-mode int
 			mov	bx, 10h			; int 10h
+ENDIF
 			int	31h
 			pop	es			; restore es
 

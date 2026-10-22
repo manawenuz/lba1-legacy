@@ -1,0 +1,6 @@
+# Actions are named by a tag, their major one where they have one.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        '*': ref-pin
