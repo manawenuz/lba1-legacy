@@ -74,6 +74,9 @@ uint32_t	memleft(void*);
 void	videoinit(void);
 void	PalMulti(int16_t, int16_t, uint8_t*);
 
+/* modes.c */
+void	readplatform(char*);
+
 /* sdl.c */
 NORETURN FORMAT(1) void	fatal(char*, ...);
 FORMAT(2) int	alert(int, char*, ...);
@@ -225,4 +228,5 @@ int	lbamain(int, char**);
 unsigned char*	Def_ReadString(unsigned char*, unsigned char*);
 int32_t	Def_ReadValue2(unsigned char*, unsigned char*, int32_t*);
 int32_t	Def_WriteValue(unsigned char*, unsigned char*, int32_t);
+void	ReadLbaWinSettings(void);
 uint32_t	Load(char*, void*);

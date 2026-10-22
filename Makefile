@@ -168,9 +168,11 @@ NEW=\
 	lib386/lib_sys/buffer_a.o\
 	lib386/lib_sys/expand.o\
 	lib386/lib_sys/hqr.o\
+	lib386/lib_sys/settings.o\
 	sources/adfli_a.o\
 	sources/balance.o\
 	sources/cpymask.o\
+	sources/exttext.o\
 	sources/fire.o\
 	sources/func.o\
 	sources/gridfix.o\
@@ -178,7 +180,11 @@ NEW=\
 	sources/mcga.o\
 	sources/textfix.o\
 
-# The game's modules whose .def files make defs writes.
+# The game's modules whose .def files make defs writes, NEWDEFS the
+# port's own, which include sys/compat.h themselves.
+NEWDEFS=\
+	exttext\
+
 DEFS=\
 	ambiance\
 	diskfunc\
@@ -195,6 +201,7 @@ DEFS=\
 	object\
 	perso\
 	playfla\
+	$(NEWDEFS)\
 
 # The rules: the tools make fetches, the game for DOS by the 1994
 # compilers or the game on SDL3, then the oracles.
@@ -224,7 +231,7 @@ lint:
 # defs makes each module's .def again, the prototypes of the functions
 # it defines (tools/defs, tools/mkdefs.py), into build/defs first.
 defs:
-	tools/defs -o build/defs $(DEFS)
+	tools/defs -o build/defs -n '$(strip $(NEWDEFS))' $(DEFS)
 
 # tables makes sys/emu8ktab.c again with tools/emu8ktab.py and, where it
 # changed, puts the new one in its place and stops make with an error.

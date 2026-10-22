@@ -89,6 +89,7 @@ PORT=\
 	sys/keyb.o\
 	sys/mem.o\
 	sys/midi.o\
+	sys/modes.o\
 	sys/oplio.o\
 	sys/qsort.o\
 	sys/rand.o\
@@ -132,15 +133,19 @@ EMU8KTEST=\
 	sys/emu8kfx.o\
 	sys/emu8ktab.o\
 
-# cfgtest: lba.cfg's reading and writing, through the port's files.
+# cfgtest: lba.cfg's reading and writing, through the port's files, and
+# LbaWin's settings.
 CFGTEST=\
 	test/cfgtest.o\
 	lib386/lib_sys/def_file.o\
 	lib386/lib_sys/loadmall.o\
+	lib386/lib_sys/settings.o\
 	sys/compat.o\
 	sys/files.o\
 	sys/mem.o\
+	sys/modes.o\
 	sys/cdimage.o\
+	sys/lbacfg.o\
 
 # filestest: the preferences' files, held in memory and put on the disk
 # by a writer, the test standing in for its thread.
