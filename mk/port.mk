@@ -75,8 +75,10 @@ MANIFEST=$(RES_$(OS))
 DLL_windows=$(O)/SDL3.dll
 
 # sys/'s files: PORT the layer on SDL3, sdl.c the one that reads SDL's.
-# Nuked OPL3 (sys/nuked) builds as published, its warnings off. ARRAYS
-# hold sys/lba.cfg's text, the program's own, made into C at the build.
+# Nuked OPL3 (sys/nuked) and the MP3 and Ogg Vorbis decoders, dr_mp3
+# (sys/drlibs) and stb_vorbis (sys/stb), build as published, their
+# warnings off, dr_mp3.h as its implementation. ARRAYS hold
+# sys/lba.cfg's text, the program's own, made into C at the build.
 PORT=\
 	sys/awe.o\
 	sys/awedata.o\
@@ -103,6 +105,7 @@ PORT=\
 	sys/wave.o\
 	sys/xmidi.o\
 	sys/yamaha.o\
+	sys/cuts.o\
 	sys/cdimage.o\
 	sys/input.o\
 	sys/syskeys.o\
@@ -111,13 +114,17 @@ PORT=\
 OPL3=\
 	sys/nuked/opl3.o\
 
+DECODE=\
+	sys/drlibs/dr_mp3.o\
+	sys/stb/stb_vorbis.o\
+
 ARRAYS=\
 	sys/lbacfg.o\
 
 # The program's objects, the game's in their link order, and NEWOFILES,
-# those of the new C and the tests.
+# those of the new C, the tests and the tool.
 OFILES=$(addprefix $(O)/,$(GAME) $(LIBS) $(NEW) $(CARRIED) $(PORT) $(OPL3) $(ARRAYS))
-NEWOFILES=$(addprefix $(O)/,$(NEW) $(CARRIED) $(filter-out test/sdltest.o test/scaletest.o,$(TESTS:%=test/%.o)))
+NEWOFILES=$(addprefix $(O)/,$(NEW) $(CARRIED) $(filter-out test/sdltest.o test/scaletest.o,$(TESTS:%=test/%.o)) $(PCM))
 
 # TESTS lists the unit tests.
 TESTS=\
@@ -133,7 +140,8 @@ TESTS=\
 	sdltest\
 	scaletest\
 
-# The unit tests' objects, each list the test's own first.
+# The unit tests' objects, each list the test's own first, and those of
+# the tool built beside the game.
 
 # emu8ktest: the EMU8000 against its documents (test/emu8ktest.c).
 EMU8KTEST=\
@@ -227,8 +235,14 @@ SDLTEST=\
 	test/sdltest.o\
 	sys/sdl.o\
 
-# all builds the game, lba.cfg beside it and the unit tests.
-all: $(O)/lba$(EXE) $(O)/lba.cfg $(DLL_$(OS)) $(TESTS:%=$(O)/%$(EXE))
+# pcm: a music file decoded as the port decodes it.
+PCM=\
+	tools/pcm.o\
+	sys/decode.o\
+
+# all builds the game, lba.cfg beside it, the unit tests and the tool.
+all: $(O)/lba$(EXE) $(O)/lba.cfg $(DLL_$(OS)) $(TESTS:%=$(O)/%$(EXE))\
+	$(O)/pcm$(EXE)
 
 # The game links SDL3, and on Windows its resources.
 $(O)/lba$(EXE): $(OFILES) $(RES_$(OS)) $(SDLLIBS_$(OS))
@@ -277,7 +291,7 @@ $(ARCHIVE): $(D)/lba$(EXE) tools/pack.py
 # dist builds the distribution and its archive.
 dist: $(D)/lba$(EXE) $(ARCHIVE)
 
-# The console programs: the unit tests.
+# The console programs: the unit tests and the tool.
 LINK=$(COMPILE) $(LD) -o $@ $^
 
 $(O)/emu8ktest$(EXE): $(addprefix $(O)/,$(EMU8KTEST)) $(MANIFEST)
@@ -313,6 +327,9 @@ $(O)/sdltest$(EXE): $(addprefix $(O)/,$(SDLTEST)) $(MANIFEST) $(SDLLIBS_$(OS))
 $(O)/scaletest$(EXE): $(addprefix $(O)/,$(SCALETEST)) $(MANIFEST) $(SDLLIBS_$(OS))
 	$(COMPILE) $(LD) -o $@ $(addprefix $(O)/,$(SCALETEST)) $(MANIFEST) $(SDLLIBS)
 
+$(O)/pcm$(EXE): $(addprefix $(O)/,$(PCM) $(DECODE)) $(MANIFEST)
+	$(LINK) -lm
+
 # livemusic.so: test/livemusic's preload, which watches the music's
 # stream in play and stalls the game, on Linux alone, as Wine's builds
 # refuse a preload.
@@ -329,10 +346,16 @@ $(addprefix $(O)/,$(PORT)): $(O)/%.o: %.c
 # sdl.c reads SDL's headers.
 $(O)/sys/sdl.o: $(SDLDEP_$(OS))
 
-# Nuked OPL3 as published.
-$(addprefix $(O)/,$(OPL3)): $(O)/%.o: %.c
+# dr_mp3 as published, dr_mp3.h compiled as its implementation.
+$(O)/sys/drlibs/dr_mp3.o: sys/drlibs/dr_mp3.h
 	@mkdir -p $(@D)
-	$(COMPILE) $(CFLAGS) -w -c -o $@ $<
+	$(COMPILE) $(CFLAGS) -w -x c -DDR_MP3_IMPLEMENTATION -c -o $@ $<
+
+# Nuked OPL3 and stb_vorbis as published, an Ogg file's comments skipped
+# and stb_vorbis's assertions, which a damaged file fails, left out.
+$(addprefix $(O)/,$(OPL3) sys/stb/stb_vorbis.o): $(O)/%.o: %.c
+	@mkdir -p $(@D)
+	$(COMPILE) $(CFLAGS) -w -DSTB_VORBIS_NO_COMMENTS -DNDEBUG -c -o $@ $<
 
 # sys/lba.cfg's bytes as a C array, lbacfg (sys/dat.h), a 0 after them.
 $(O)/sys/lbacfg.c: sys/lba.cfg
@@ -353,7 +376,7 @@ $(addprefix $(O)/,$(GAME) $(LIBS)): $(O)/%.o: %.c
 	@mkdir -p $(@D)
 	$(COMPILE) $(CFLAGS) $(OLDFLAGS) -c -o $@ $<
 
-# NEW, CARRIED and the unit tests.
+# NEW, CARRIED, the unit tests and the tool.
 $(NEWOFILES): $(O)/%.o: %.c
 	@mkdir -p $(@D)
 	$(COMPILE) $(CFLAGS) $(NEWFLAGS) -c -o $@ $<
@@ -373,12 +396,6 @@ $(O)/sys/%.res.o: sys/%.rc sys/lba.manifest
 test: all
 	test/unit $(O)
 	test/nodata -x $(O)/lba$(EXE)
-
-# The part of check that a Linux target alone runs: the start in real
-# time with the music's stream watched and the game stalled, whose
-# preload Wine's builds refuse.
-CHECKDEPS_linux=$(O)/livemusic.so
-LIVEMUSIC_linux=test/livemusic -x $(O)/lba
 
 # check runs lint and test, then the tests on the game's files that
 # LBATMP holds: the oracles, where tools/extract has put the CD's

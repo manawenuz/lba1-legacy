@@ -31,6 +31,13 @@ uint32_t	imagetrackread(Image*, int32_t, uint64_t, uint8_t*, uint32_t);
 const char*	imagewhere(Image*, uint32_t, uint32_t, uint32_t, uint64_t*, uint64_t*);
 const char*	imagetrackwhere(Image*, int32_t, uint64_t*, uint64_t*);
 
+/* decode.c */
+Decoder*	decopen(const char*);
+void	decinfo(Decoder*, uint32_t*, uint32_t*, uint64_t*);
+uint64_t	decread(Decoder*, int16_t*, uint64_t);
+int	decseek(Decoder*, uint64_t);
+void	decclose(Decoder*);
+
 /* files.c */
 int	isdir(const char*);
 void	setpref(char*);
@@ -157,6 +164,8 @@ void	pstrackvolume(int32_t);
 void	pstrackfade(uint32_t);
 void	pstrackpause(void);
 void	pstrackresume(void);
+int32_t	cutlength(int32_t);
+void	cutplay(int32_t);
 
 /* replay.c */
 void	recordinput(char*);
@@ -169,6 +178,7 @@ void	padin(int, int);
 void	vkin(int, int);
 void	replay(uint64_t);
 void	sumto(char*);
+uint32_t	crc(uint32_t, const uint8_t*, size_t);
 void	shotat(uint32_t, uint32_t, uint32_t);
 void	summed(uint32_t, uint64_t);
 void	summedwave(uint64_t, const uint32_t*, int);
