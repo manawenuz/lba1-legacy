@@ -95,11 +95,11 @@ PROGRAM=$(O)/lba0.exe
 all: $(PROGRAM) $(DOSDLL:%=$(O)/%.dll) $(O)/lba0.sums $(DOSDLL:%=$(O)/%.elf)
 
 # The distribution holds the program, the wave drivers, the tree's
-# README.md and licence and AIL/32's. The program comes last, its file
-# the folder's.
-$(D)/$(notdir $(PROGRAM)): $(PROGRAM) $(DOSDLL:%=$(O)/%.dll) README.md LICENSE lib386/lib_midi/ail32/license
+# README.md, USAGE.md and licence and AIL/32's. The program comes last,
+# its file the folder's.
+$(D)/$(notdir $(PROGRAM)): $(PROGRAM) $(DOSDLL:%=$(O)/%.dll) README.md USAGE.md LICENSE lib386/lib_midi/ail32/license
 	rm -rf $(D) && mkdir -p $(D)
-	cp $(DOSDLL:%=$(O)/%.dll) README.md LICENSE $(D)/
+	cp $(DOSDLL:%=$(O)/%.dll) README.md USAGE.md LICENSE $(D)/
 	cp lib386/lib_midi/ail32/license $(D)/LICENSE.ail32
 	cp $(PROGRAM) $@
 
