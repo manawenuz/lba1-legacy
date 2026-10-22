@@ -24,6 +24,7 @@ enum
 	Drift = 5000,	/* the most steer nudges a stream's rate, in millionths */
 	Screen = 16683,	/* us, a frame of the screen */
 	Dry = 2000,	/* us, the most a stream run dry still holds */
+	Quiet = 16,	/* a sample of the music within this of 0 is silence: -66 dB */
 	Burst = 100000,	/* us, the most the clock hands on at once, timer.c's Late */
 	Again = 2000,	/* ms from a sound device that failed to open to the next try */
 	Nalert = 2048,	/* a message's bytes at most, its files' and its folder's names among them */
@@ -463,17 +464,22 @@ struct Sound
 	int rest;	/* frames of silence in a row, a tenth of a second at most */
 };
 
-/* The sounds: the samples as the card plays them and the CD. */
+/* The sounds: the samples as the card plays them, the music's chip and the CD. */
 enum
 {
 	Swave,
+	Smidi,
 	Scd,
 	Nsound,
 };
 
-/* The samples rest at zeros, as mixhalf leaves them. */
+/*
+ * The samples rest at zeros, as mixhalf leaves them, and the chip within
+ * Quiet of 0 (Nuked OPL3 gives a dozen below).
+ */
 static Sound sounds[Nsound] = {
 	[Swave] = {.gain = 1, .early = 1},
+	[Smidi] = {.gain = 1, .early = 1, .floor = Quiet},
 	[Scd] = {.gain = 1, .early = Ahead, .floor = -1},
 };
 static uint64_t nosound;	/* SDL's ticks before which no device is tried, 0 as one comes */
@@ -697,6 +703,23 @@ void
 sdlwavegain(float g)
 {
 	gain(&sounds[Swave], g);
+}
+
+/* sdlmidi: n frames of the music's chip at its rate, the OPL3's 49716 Hz. */
+void
+sdlmidi(int16_t *buf, int n, int rate)
+{
+	/* the OPL3's rate, first to open the device, has SDL pull 2048 frames at once, which doubles every lead's pull */
+	if (sounds[Smidi].stream == NULL && rate > 48000)
+		SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "1024");
+	play(&sounds[Smidi], buf, 4*n, rate, 2);
+}
+
+/* sdlmidigain: the mixer chip's gain on the music. */
+void
+sdlmidigain(float g)
+{
+	gain(&sounds[Smidi], g);
 }
 
 /* sdlcd: n bytes of the CD's audio, a frame, at 44100 Hz. */
@@ -937,7 +960,7 @@ sdlpoll(void)
 static void
 usage(void)
 {
-	alert(0, "usage: lba [-g gamedir]... [-c cd]... [-p prefdir] [-r record | -i record] [-s sums] [-S n[-m[/k]]] [-w wave]");
+	alert(0, "usage: lba [-g gamedir]... [-c cd]... [-p prefdir] [-r record | -i record] [-s sums] [-S n[-m[/k]]] [-w wave] [-m music]");
 	portexit(2);
 }
 
@@ -952,7 +975,8 @@ usage(void)
  * directory (files.c). The input can be
  * recorded (-r) or played from a record (-i), the screens shown summed
  * (-s), the nth, or the nth to the mth (every kth), written as lban.bmp
- * (-S), and the samples mixed written raw (-w): replay.c.
+ * (-S), and the samples mixed (-w) and the music made (-m) written raw:
+ * replay.c.
  */
 int
 main(int argc, char *argv[])
@@ -1010,6 +1034,9 @@ main(int argc, char *argv[])
 			break;
 		case 'w':
 			waveto(argv[++i]);
+			break;
+		case 'm':
+			musicto(argv[++i]);
 			break;
 		default:
 			usage();

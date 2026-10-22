@@ -11,12 +11,13 @@
 # dir/run/NAME.game, a game's directory holding test/nodata.cfg as its
 # LBA.CFG: the clock's retraces and ticks (clocktest), lba.cfg read and
 # written through the port's files (cfgtest), the preferences' files and
-# their writer (filestest) and a CD's image read on images of the test's
-# own (cdimagetest). A Windows build's tests (NAME.exe) run natively
-# under Git Bash or MSYS2, and on Linux under tools/winerun, which
-# starts this script again in its Wine prefix on the project's Xephyr.
-# The paths given to a test are relative to the root, which a Windows
-# test reads as they are, natively and under Wine.
+# their writer (filestest), a CD's image read on images of the test's
+# own (cdimagetest) and the XMIDI's bank and tunes, whole and damaged
+# (miditest). A Windows build's tests (NAME.exe) run natively under Git
+# Bash or MSYS2, and on Linux under tools/winerun, which starts this
+# script again in its Wine prefix on the project's Xephyr. The paths
+# given to a test are relative to the root, which a Windows test reads
+# as they are, natively and under Wine.
 
 set -Eeuo pipefail
 
@@ -29,6 +30,7 @@ tests=(
 	'cfgtest DIR GAME'
 	'filestest DIR'
 	'cdimagetest DIR'
+	'miditest DIR'
 )
 # the game's file of settings, which GAME holds
 gamecfg=LBA.CFG

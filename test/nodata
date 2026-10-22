@@ -110,6 +110,14 @@ untouched() {
 	[[ -z $(ls -A "$1") ]] || fail "$2: the preferences written: $(ls -A "$1" | tr '\n' ' ')"
 }
 
+# opl3 want what: whether the run said the OPL3's timbres are missing, as
+# want (1 or 0) says it must, lba.cfg's music read
+opl3() {
+	local said=0
+	grep -q 'cannot load SAMPLE.OPL' out && said=1
+	(( said == $1 )) || fail "$2: the OPL3's timbres said missing: $said where $1 was due"
+}
+
 # test/nodata.cfg as the game's LBA.CFG and in the preferences
 what='from its start to "No CD"'
 mkdir game pref
@@ -148,22 +156,25 @@ exe=$prog start "$what" 0 'HQR Inventory' . pref -g game -c disc
 same "$what"
 
 # from empty preferences, which must stay so, on two game directories,
-# the first holding an LBA.CFG of two keys, LanguageCD in CP437, the
-# second empty: that LBA.CFG is read
+# the first holding an LBA.CFG of three keys, LanguageCD in CP437, the
+# second empty: that LBA.CFG is read and the OPL3 left alone
 what="with a game directory's LBA.CFG"
 mkdir gamecfg langé nogame
-printf 'Language: Deutsch\r\nLanguageCD: Fran\207ais\r\n' > langé/LBA.CFG
+printf 'Language: Deutsch\r\nLanguageCD: Fran\207ais\r\nMidiDriver: NoMidi\r\n' > langé/LBA.CFG
 start "$what" 0 'No CD' . gamecfg -g langé -g nogame -c cd
 same "$what"
+opl3 0 "$what"
 untouched gamecfg "$what"
 
-# a copy of the program beside its lba.cfg
+# a copy of the program beside its lba.cfg, whose music asks for the
+# OPL3's timbres
 what='with lba.cfg beside the program'
 alone besidé
 cp "$(dirname -- "$exe")/lba.cfg" besidé/
 mkdir besidecfg
 exe=besidé/$(basename -- "$exe") start "$what" 0 'No CD' . besidecfg -g nogame -c cd
 same "$what"
+opl3 1 "$what"
 untouched besidecfg "$what"
 
 # a copy beside none, which reads the text it holds of lba.cfg
@@ -171,6 +182,7 @@ what="on the program's text of lba.cfg"
 alone bare
 mkdir textcfg
 exe=bare/$(basename -- "$exe") start "$what" 0 'No CD' . textcfg -g nogame -c cd
+opl3 1 "$what"
 untouched textcfg "$what"
 echo "nodata: $what: \"No CD\""
 

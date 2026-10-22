@@ -260,7 +260,7 @@ test: all oracles
 	dos/nodata -g $(DOS4GW) -x $(PROGRAM)
 
 # check, with the fixes: lint and test, then the oracles on the game's
-# files, mixoracle, which needs the CD's driver, with them.
+# files, mixoracle and ailoracle, which need the CD's drivers, with them.
 check: lint test
 	[ -d $(GAMEDIR) ] ||\
 		{ echo "make: no $(GAMEDIR): check runs on the game's files" >&2; exit 1; }
@@ -271,6 +271,7 @@ check: lint test
 		$(LBATMP)/iso/adeline/ADELINE.CUE $(LBATMP)/pc $(LBATMP)/music/eu\
 		$(LBATMP)/gog/lba1/Speedrun/Windows/LBA.DAT - -
 	$(ORACLE)/mixoracle $(O)/lba0.elf $(O)/lba0.sym $(GAMEDIR)/M_SB16.DLL
+	$(ORACLE)/ailoracle $(O)/lba0.elf $(O)/lba0.sym $(GAMEDIR)
 else
 # test, LBA.EXE's code: the build's sums, and the oracles whose cases
 # hold it as they hold the fixes: the run-time's, waveoracle's own

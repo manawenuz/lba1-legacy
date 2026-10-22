@@ -75,14 +75,16 @@ MANIFEST=$(RES_$(OS))
 DLL_windows=$(O)/SDL3.dll
 
 # sys/'s files: PORT the layer on SDL3, sdl.c the one that reads SDL's.
-# ARRAYS hold sys/lba.cfg's text, the program's own, made into C at the
-# build.
+# Nuked OPL3 (sys/nuked) builds as published, its warnings off. ARRAYS
+# hold sys/lba.cfg's text, the program's own, made into C at the build.
 PORT=\
 	sys/cd.o\
 	sys/compat.o\
 	sys/files.o\
 	sys/keyb.o\
 	sys/mem.o\
+	sys/midi.o\
+	sys/oplio.o\
 	sys/qsort.o\
 	sys/rand.o\
 	sys/replay.o\
@@ -92,14 +94,19 @@ PORT=\
 	sys/timer.o\
 	sys/video.o\
 	sys/wave.o\
+	sys/xmidi.o\
+	sys/yamaha.o\
 	sys/cdimage.o\
+
+OPL3=\
+	sys/nuked/opl3.o\
 
 ARRAYS=\
 	sys/lbacfg.o\
 
 # The program's objects, the game's in their link order, and NEWOFILES,
 # those of the new C and the tests.
-OFILES=$(addprefix $(O)/,$(GAME) $(LIBS) $(NEW) $(PORT) $(ARRAYS))
+OFILES=$(addprefix $(O)/,$(GAME) $(LIBS) $(NEW) $(PORT) $(OPL3) $(ARRAYS))
 NEWOFILES=$(addprefix $(O)/,$(NEW) $(TESTS:%=test/%.o))
 
 # TESTS lists the unit tests.
@@ -108,6 +115,7 @@ TESTS=\
 	filestest\
 	clocktest\
 	cdimagetest\
+	miditest\
 
 # The unit tests' objects, each list the test's own first.
 
@@ -145,6 +153,15 @@ CDIMAGETEST=\
 	sys/compat.o\
 	sys/cdimage.o\
 
+# miditest: the music's bank and tunes, whole and damaged, given to
+# sys/midi.c, the OPL3's driver and the sequencer (test/miditest.c).
+MIDITEST=\
+	test/miditest.o\
+	sys/midi.o\
+	sys/xmidi.o\
+	sys/yamaha.o\
+	sys/oplio.o\
+
 # all builds the game, lba.cfg beside it and the unit tests.
 all: $(O)/lba$(EXE) $(O)/lba.cfg $(DLL_$(OS)) $(TESTS:%=$(O)/%$(EXE))
 
@@ -179,9 +196,10 @@ SDLLICENCE_linux=$(SDLSO)/LICENSE.txt
 SDLSTAMP_windows=$(DLL_windows) $(SDL_OK)
 SDLSTAMP_linux=$(SDLSO_OK)
 $(D)/lba$(EXE): $(O)/lba$(EXE) $(O)/lba.cfg $(SDLSTAMP_$(OS)) README.md LICENSE\
-	lib386/lib_midi/ail32/license
+	sys/nuked/LICENSE lib386/lib_midi/ail32/license
 	rm -rf $(D) && mkdir -p $(D)
 	cp $(O)/lba.cfg $(SDLLIB_$(OS)) README.md LICENSE $(D)/
+	cp sys/nuked/LICENSE $(D)/LICENSE.nuked
 	cp lib386/lib_midi/ail32/license $(D)/LICENSE.ail32
 	cp $(SDLLICENCE_$(OS)) $(D)/LICENSE.SDL3
 	cp $(O)/lba$(EXE) $@
@@ -209,6 +227,16 @@ $(O)/clocktest$(EXE): $(addprefix $(O)/,$(CLOCKTEST)) $(MANIFEST)
 $(O)/cdimagetest$(EXE): $(addprefix $(O)/,$(CDIMAGETEST)) $(MANIFEST)
 	$(LINK)
 
+$(O)/miditest$(EXE): $(addprefix $(O)/,$(MIDITEST)) $(MANIFEST)
+	$(LINK) -lm
+
+# livemusic.so: test/livemusic's preload, which watches the music's
+# stream in play and stalls the game, on Linux alone, as Wine's builds
+# refuse a preload.
+$(O)/livemusic.so: test/livemusic.c
+	@mkdir -p $(@D)
+	$(COMPILE) $(CFLAGS) $(NEWFLAGS) $(SDLCFLAGS) -fPIC -shared -o $@ $< $(SDLLIBS) -ldl
+
 # sys/'s files, sdl.c the one that reads SDL's headers.
 $(addprefix $(O)/,$(PORT)): $(O)/%.o: %.c
 	@mkdir -p $(@D)
@@ -217,6 +245,11 @@ $(addprefix $(O)/,$(PORT)): $(O)/%.o: %.c
 
 # sdl.c reads SDL's headers.
 $(O)/sys/sdl.o: $(SDLDEP_$(OS))
+
+# Nuked OPL3 as published.
+$(addprefix $(O)/,$(OPL3)): $(O)/%.o: %.c
+	@mkdir -p $(@D)
+	$(COMPILE) $(CFLAGS) -w -c -o $@ $<
 
 # sys/lba.cfg's bytes as a C array, lbacfg (sys/dat.h), a 0 after them.
 $(O)/sys/lbacfg.c: sys/lba.cfg
@@ -253,10 +286,18 @@ test: all
 	test/unit $(O)
 	test/nodata -x $(O)/lba$(EXE)
 
+# The part of check that a Linux target alone runs: the start in real
+# time with the music's stream watched and the game stalled, whose
+# preload Wine's builds refuse.
+CHECKDEPS_linux=$(O)/livemusic.so
+LIVEMUSIC_linux=test/livemusic -x $(O)/lba
+
 # check runs lint and test, then the tests on the game's files that
 # LBATMP holds: the oracles, where tools/extract has put the CD's
-# program and drivers there, and the build's (test/check).
-check: lint test $(if $(wildcard $(LBATMP)/elf/lba.elf),oraclecheck)
+# program and drivers there, and the build's (test/check), which preload
+# livemusic.so on Linux.
+CHECKDEPS_linux=$(O)/livemusic.so
+check: lint test $(if $(wildcard $(LBATMP)/elf/lba.elf),oraclecheck) $(CHECKDEPS_$(OS))
 	test/check $(O)
 
 -include $(wildcard $(O)/*.d $(O)/*/*.d $(O)/*/*/*.d $(O)/*/*/*/*.d $(O)/*/*/*/*/*.d)

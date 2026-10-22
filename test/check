@@ -106,6 +106,10 @@ tests() {
 		python3 -I tools/texts.py -c sources/textfix.c "$LBATMP/gog/cd/TEXT.HQR" \
 		"$game/TEXT.HQR" "$gog/CommonClassic/TEXT.HQR" "$ps/TEXT.HQR"
 	try 'the records' "$E2E"/*.in -- test/e2e check -x "$dir/lba$exe"
+	if [[ -z $exe ]]; then
+		try 'the music in real time' "$game" "$E2E/fixtures/soundawe" "$E2E/fixtures/soundout" -- \
+			test/livemusic -x "$dir/lba"
+	fi
 }
 
 tests
