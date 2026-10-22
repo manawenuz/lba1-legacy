@@ -77,6 +77,8 @@ void	WriteFullScreen(void);
 void	PalMulti(int16_t, int16_t, uint8_t*);
 
 /* modes.c */
+int	readmode(char*, char*, char**);
+int	readswitch(char*, char*, int);
 void	readplatform(char*);
 int32_t	gamekey(char*, char*);
 char*	gamekeyname(int);
