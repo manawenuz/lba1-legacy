@@ -107,6 +107,8 @@ PORT=\
 	sys/yamaha.o\
 	sys/cuts.o\
 	sys/decode.o\
+	sys/music.o\
+	sys/stream.o\
 	sys/cdimage.o\
 	sys/input.o\
 	sys/syskeys.o\
@@ -137,6 +139,8 @@ TESTS=\
 	widetest\
 	clocktest\
 	cdimagetest\
+	dectest\
+	badfiles\
 	miditest\
 	sdltest\
 	scaletest\
@@ -215,6 +219,21 @@ CLOCKTEST=\
 # cdimagetest: a CD's image read as the CD.
 CDIMAGETEST=\
 	test/cdimagetest.o\
+	sys/files.o\
+	sys/compat.o\
+	sys/cdimage.o\
+	sys/decode.o\
+
+# dectest: a music file sought, held to its reading from the start, on
+# MP3 and Ogg Vorbis files of the test's own (test/dectest.c).
+DECTEST=\
+	test/dectest.o\
+	sys/decode.o\
+
+# badfiles: damaged images and music files given to their readers
+# (test/badfiles.c).
+BADFILES=\
+	test/badfiles.o\
 	sys/files.o\
 	sys/compat.o\
 	sys/cdimage.o\
@@ -323,6 +342,12 @@ $(O)/clocktest$(EXE): $(addprefix $(O)/,$(CLOCKTEST)) $(MANIFEST)
 	$(LINK)
 
 $(O)/cdimagetest$(EXE): $(addprefix $(O)/,$(CDIMAGETEST) $(DECODE)) $(MANIFEST)
+	$(LINK) -lm
+
+$(O)/dectest$(EXE): $(addprefix $(O)/,$(DECTEST) $(DECODE)) $(MANIFEST)
+	$(LINK) -lm
+
+$(O)/badfiles$(EXE): $(addprefix $(O)/,$(BADFILES) $(DECODE)) $(MANIFEST)
 	$(LINK) -lm
 
 $(O)/miditest$(EXE): $(addprefix $(O)/,$(MIDITEST)) $(MANIFEST)

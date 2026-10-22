@@ -33,7 +33,7 @@ const char*	imagewhere(Image*, uint32_t, uint32_t, uint32_t, uint64_t*, uint64_t
 const char*	imagetrackwhere(Image*, int32_t, uint64_t*, uint64_t*);
 
 /* decode.c */
-Decoder*	decopen(const char*);
+Decoder*	decopen(const char*, int);
 void	decinfo(Decoder*, uint32_t*, uint32_t*, uint64_t*);
 uint64_t	decread(Decoder*, int16_t*, uint64_t);
 int	decseek(Decoder*, uint64_t);
@@ -132,6 +132,9 @@ void	sdlcdstop(void);
 void	sdlcdgain(float);
 void	sdlpstrack(const void*, int);
 void	sdlpstrackstop(void);
+void	sdlvoice(int, void*, int, int, int);
+void	sdlvoicestop(int);
+void	sdlvoicegain(int, float);
 void	sdlmidi(int16_t*, int, int);
 void	sdlmidigain(float);
 void	sdllate(void);
@@ -152,6 +155,7 @@ void	clockagain(void);
 uint32_t	shown(void);
 void	vsync(void);
 void	framesync(void);
+uint32_t	timegettime(void);
 uint64_t	framepace(uint64_t, uint64_t);
 int	vsyncframes(uint64_t, uint64_t);
 void	displayvsync(void);
@@ -186,6 +190,7 @@ void	summedwave(uint64_t, const uint32_t*, int, const uint8_t*, int);
 void	summedcd(uint64_t, const uint8_t*, int);
 void	summedpstrack(uint64_t, uint8_t*, int);
 void	summedmidi(uint64_t, int16_t*, int);
+void	summedstream(uint64_t, uint8_t*, int);
 void	waveto(char*);
 void	musicto(char*);
 
@@ -229,6 +234,34 @@ void	SetInputContext(int32_t);
 int	AnyInput(void);
 int32_t	GetBindInput(int);
 int	padplay(void);
+
+/* music.c */
+void	MusicFileName(uint32_t, char*);
+void	InitStream(Stream*);
+int32_t	PlayStream(Stream*, uint32_t);
+void	StopStream(Stream*);
+void	PauseStream(Stream*);
+void	ResumeStream(Stream*);
+int	StreamPlaying(Stream*);
+void	StreamVolume(Stream*, float);
+int32_t	InitMusic(void);
+void	FUN_00403980(void);
+Stream*	StreamOfCode(uint32_t);
+int32_t	StreamLength(Wavstream*, uint32_t);
+Wavstream*	OpenStream(uint32_t);
+void	SetMusicVolume(float);
+void	SetVoiceVolume(float);
+void	musicpause(int);
+void	musicresume(int);
+
+/* stream.c */
+uint32_t	soundplay(char*, float);
+void	soundstop(uint32_t);
+int	soundvalid(uint32_t);
+double	soundtime(uint32_t);
+void	soundpause(uint32_t, int);
+void	soundvolume(uint32_t, float);
+void	soundtick(uint64_t);
 
 /* sound.c */
 void	soundinit(void);
@@ -321,4 +354,5 @@ int32_t	Def_ReadValue2(unsigned char*, unsigned char*, int32_t*);
 int32_t	Def_WriteValue(unsigned char*, unsigned char*, int32_t);
 int32_t	Def_WriteString(unsigned char*, unsigned char*, unsigned char*);
 void	ReadLbaWinSettings(void);
+void	VoiceOggName(char*, uint32_t);
 uint32_t	Load(char*, void*);

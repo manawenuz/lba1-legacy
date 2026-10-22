@@ -11,6 +11,7 @@
 #endif
 #include "../sys/dat.h"
 #include "../sys/fns.h"
+#include "../sys/tlba1c.h"
 #include "../sys/nuked/opl3.h"
 
 #ifdef _WIN32
@@ -139,6 +140,8 @@ void	VolumeMidi(int16_t);
 
 /* the rest of the program's, for sys/midi.c */
 char	PathConfigFile[] = "LBA.CFG";
+int32_t	MusicJingles = Jmidi;
+Tlba1c	tlba1c;
 Synth	awe32;
 
 FORMAT(1) static void
@@ -258,6 +261,18 @@ pstrackpause(void)
 void
 pstrackresume(void)
 {
+}
+
+void
+musicpause(int w)
+{
+	USED(w);
+}
+
+void
+musicresume(int w)
+{
+	USED(w);
 }
 
 void

@@ -163,6 +163,17 @@ interrupts(void)
 	}
 }
 
+/*
+ * FEATURE: timegettime: the clock in ms, cut to 32 bits, what the
+ * Classic's music takes from Windows' timeGetTime. Taken from the
+ * Classic 3.2.3.
+ */
+uint32_t
+timegettime(void)
+{
+	return (uint32_t)(now / 1000000);
+}
+
 /* Our clock to t, and unless replaying the real one waited for. */
 static void
 advance(uint64_t t)
@@ -290,6 +301,7 @@ pump(void)
 	wavetick(now);
 	cdtick(now);
 	miditick(now);
+	soundtick(now);
 	t = now - now%frame();
 	if (t > retrace) {
 		retrace = t;

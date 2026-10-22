@@ -45,6 +45,7 @@ enum
 	Mark = 32,	/* the samples a cut's mark sums */
 	Markat = 44100,	/* their place, from its first */
 	Markseek = 2*44100 + 4096,	/* the samples about its place on the PlayStation's tracks it is sought in: GOG's and Steam's image starts its tracks 2 s late */
+	Pcm = Samples + 2,	/* the frames a decoded file's window holds: a frame's and the one after */
 };
 
 typedef struct Track Track;
@@ -52,9 +53,15 @@ typedef struct Track Track;
 struct Track
 {
 	FILE	*f;	/* a host's file, */
-	Image	*img;	/* or the image whose sound it is */
+	Image	*img;	/* or the image whose sound it is, */
+	Decoder	*dec;	/* or an MP3 or Ogg Vorbis file's decoder */
+	int	twice;	/* the file at 22050 Hz, each of its frames played twice */
+	int	mono;	/* the file of one channel, played on both */
+	uint64_t	pcmat;	/* the file's frame in pcm's first */
+	uint32_t	npcm;	/* the frames pcm holds */
+	int16_t	pcm[2*Pcm];	/* the file's frames, stereo */
 	int32_t	audio;	/* the image's audio track the sound lies in */
-	int	coded;	/* that track's sound decoded (imagecoded) */
+	int	coded;	/* that track's sound decoded (imagecoded), or the file's */
 	int32_t	num;	/* the CD's track the game plays, 0 for none */
 	uint32_t	n;	/* its frames */
 	uint64_t	fed;	/* frames handed */
@@ -129,10 +136,50 @@ le32(const uint8_t *p)
 	return p[0] | p[1]<<8 | p[2]<<16 | (uint32_t)p[3]<<24;
 }
 
+/* Whether name is an MP3 or Ogg Vorbis file's, by its extension. */
+static int
+iscoded(char *name)
+{
+	size_t n;
+
+	n = strlen(name);
+	return n >= 4 && (watcomstricmp(name + n - 4, ".mp3") == 0 || watcomstricmp(name + n - 4, ".ogg") == 0);
+}
+
+/*
+ * The MP3 or Ogg Vorbis file path opened into t, its frames those its
+ * samples fill at 44100 Hz: 0, or -1 for a file other than one at 44100
+ * or 22050 Hz.
+ */
+static int
+decodedopen(char *path, Track *t)
+{
+	uint32_t rate, chans;
+	uint64_t frames;
+
+	t->dec = decopen(path, Gapless);
+	if (t->dec == NULL)
+		return -1;
+	decinfo(t->dec, &rate, &chans, &frames);
+	if (rate != 44100 && rate != 22050) {
+		decclose(t->dec);
+		t->dec = NULL;
+		return -1;
+	}
+	t->twice = rate == 22050;
+	t->mono = chans == 1;
+	if (t->twice)
+		frames *= 2;
+	t->n = (uint32_t)((frames + Samples - 1) / Samples);
+	t->coded = 1;
+	return 0;
+}
+
 /*
  * The file of name on the CD opened at its sound into t, or the image's
  * track it names, and its frames, those its file holds: 0, or -1 if the
- * CD lacks it or it holds no CD audio.
+ * CD lacks it or it holds no CD audio. An MP3 or Ogg Vorbis file is
+ * decoded (decodedopen).
  */
 static int
 audioopen(char *name, Track *t)
@@ -152,6 +199,8 @@ audioopen(char *name, Track *t)
 		t->coded = imagecoded(t->img, t->audio);
 		return 0;
 	}
+	if (iscoded(name))
+		return decodedopen(path, t);
 	f = fopen(path, "rb");
 	if (f == NULL)
 		return -1;
@@ -205,16 +254,83 @@ trackopen(int32_t num, Track *t)
 }
 
 /*
+ * Frame s of t's decoded file, its two channels, or NULL past the file's
+ * end: pcm read again from s where it holds it not.
+ */
+static int16_t*
+decframe(Track *t, uint64_t s)
+{
+	int16_t in[2*Pcm];
+	uint64_t got, k;
+
+	if (s < t->pcmat || s >= t->pcmat + t->npcm) {
+		if (decseek(t->dec, s) != 0)
+			return NULL;
+		got = decread(t->dec, in, Pcm);
+		t->pcmat = s;
+		t->npcm = (uint32_t)got;
+		for (k = 0; k < got; k++) {
+			t->pcm[2*k] = t->mono ? in[k] : in[2*k];
+			t->pcm[2*k+1] = t->mono ? in[k] : in[2*k+1];
+		}
+		if (got == 0)
+			return NULL;
+	}
+	return t->pcm + 2*(s - t->pcmat);
+}
+
+/*
+ * n bytes of t's decoded file from its byte t->at, 16-bit stereo at
+ * 44100 Hz: a file of one channel played on both, and one at 22050 Hz
+ * each frame played twice, the second halfway to the next. Zeros past
+ * its end. The bytes it holds.
+ */
+static size_t
+decodedread(Track *t, uint8_t *buf, size_t n)
+{
+	uint64_t o, s;
+	int16_t *p;
+	size_t i, got;
+	int32_t l, r;
+
+	got = 0;
+	for (i = 0; i+4 <= n; i += 4) {
+		o = (t->at + i) / 4;
+		s = t->twice ? o/2 : o;
+		p = decframe(t, s);
+		if (p == NULL) {
+			memset(buf + i, 0, n - i);
+			break;
+		}
+		l = p[0];
+		r = p[1];
+		if (t->twice && (o&1) && (p = decframe(t, s+1)) != NULL) {
+			l = (l + p[0]) / 2;
+			r = (r + p[1]) / 2;
+		}
+		buf[i] = (uint16_t)l & 0xff;
+		buf[i+1] = (uint16_t)l >> 8;
+		buf[i+2] = (uint16_t)r & 0xff;
+		buf[i+3] = (uint16_t)r >> 8;
+		got = i + 4;
+	}
+	return got;
+}
+
+/*
  * n bytes of t's sound from its byte t->at, as a drive plays them: an
- * image's track as imagetrackread gives it, or its file's bytes, zeros
- * past its end. The bytes it holds.
+ * image's track as imagetrackread gives it, a decoded file's as
+ * decodedread gives them, or its file's bytes, zeros past its end. The
+ * bytes it holds.
  */
 static size_t
 trackread(Track *t, uint8_t *buf, size_t n)
 {
 	size_t got;
 
-	if (t->img != NULL)
+	if (t->dec != NULL)
+		got = decodedread(t, buf, n);
+	else if (t->img != NULL)
 		got = imagetrackread(t->img, t->audio, t->base + t->at, buf, n);
 	else {
 		got = fread(buf, 1, n, t->f);
@@ -228,7 +344,7 @@ trackread(Track *t, uint8_t *buf, size_t n)
 static int
 trackseek(Track *t, uint64_t at)
 {
-	if (t->img == NULL && (t->base + at > LONG_MAX || fseek(t->f, (long)(t->base + at), SEEK_SET) != 0))
+	if (t->f != NULL && (t->base + at > LONG_MAX || fseek(t->f, (long)(t->base + at), SEEK_SET) != 0))
 		return -1;
 	t->at = at;
 	return 0;
@@ -238,7 +354,7 @@ trackseek(Track *t, uint64_t at)
 static int
 trackon(Track *t)
 {
-	return t->f != NULL || t->img != NULL;
+	return t->f != NULL || t->img != NULL || t->dec != NULL;
 }
 
 /* n bytes from at of the sound of t, name's, 0 for all to its end, read ahead by the writer, a decoded one's file whole. */
@@ -278,8 +394,11 @@ trackclose(Track *t)
 {
 	if (t->f != NULL)
 		fclose(t->f);
+	if (t->dec != NULL)
+		decclose(t->dec);
 	t->f = NULL;
 	t->img = NULL;
+	t->dec = NULL;
 }
 
 /* StopCDR is cdrom.asm's: the track playing stopped. */
@@ -328,6 +447,10 @@ PlayTrackCDR(int32_t t)
 void
 PauseCD(void)
 {
+	if (MusicTracks == Tclassic) {
+		musicpause(0);
+		return;
+	}
 	pausedtrack = 0;
 	if (!trackon(&track))
 		return;
@@ -339,13 +462,18 @@ PauseCD(void)
 /*
  * FEATURE: ResumeCD is LBA2's CD.CPP ResumeCD: the track PauseCD stopped
  * played on from its frame to its end, as from the time the clock had
- * then reached. Taken from LBA2.
+ * then reached. Taken from LBA2. With MusicTracks: Classic the two act
+ * on the Classic's CD stream (music.c).
  */
 void
 ResumeCD(void)
 {
 	Track nt;
 
+	if (MusicTracks == Tclassic) {
+		musicresume(0);
+		return;
+	}
 	if (pausedtrack == 0)
 		return;
 	StopCDR();

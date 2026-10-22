@@ -219,7 +219,7 @@ static void (*hook)(int);	/* the writer's lock, NULL without a writer */
 static char *warmed[] = {".hqr", ".ile", ".obl"};	/* the endings of the game's data files the writer reads once */
 static char *streamed[] = {".fla", ".mp3", ".ogg", ".wav"};	/* of those the game reads as they play, their heads read once */
 static char *opened[] = {".fla", ".vox"};	/* of those the writer reads whole as the game opens them */
-static char *within[] = {"", "FLA"};	/* the directories of a game directory that hold them */
+static char *within[] = {"", "FLA", "MUSIC"};	/* the directories of a game directory that hold them */
 static char privstart[] = ".lbaw-";	/* a private name's start, and its end */
 static char privend[] = ".new";
 static char savedir[] = "";	/* the directory of the saves, whose names are the host's */

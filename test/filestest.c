@@ -99,7 +99,7 @@ enum
 	Maxfile = 64<<20,	/* sys/files.c's */
 	Nport = 32,	/* sys/files.c's: the handles open at once */
 	Nsave = 234,	/* sys/files.c's: the longest name of a save the search gives */
-	Nwarm = 8,	/* the files of warms the writer reads: four whole, the heads of four */
+	Nwarm = 9,	/* the files of warms the writer reads: four whole, the heads of five */
 	Longago = 1000000000,	/* 2001-09-09, a date no run gives */
 };
 
@@ -1072,12 +1072,12 @@ putbig(const char *name, int n)
 
 /*
  * The game's files warmed: with a writer, a job for each HQR file and
- * each of LBA2's islands among a game directory's own files and its
- * FLA's, then one for the head of each movie, tune and track of theirs
- * and of the CD's directory, which run after the writes asked before and
- * after them, and endwrites drops those left. The game's other files,
- * its other subdirectories, a directory bound below the top and the
- * preferences stay out.
+ * each of LBA2's islands among a game directory's own files, its FLA's
+ * and its MUSIC's, then one for the head of each movie, tune and track
+ * of theirs and of the CD's directory, which run after the writes asked
+ * before and after them, and endwrites drops those left. The game's
+ * other files, its other subdirectories, a directory bound below the top
+ * and the preferences stay out.
  */
 static void
 warms(void)

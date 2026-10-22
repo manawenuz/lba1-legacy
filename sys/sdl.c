@@ -903,7 +903,9 @@ enum
 	Scd,
 	/* FEATURE: the PlayStation's track in the XMIDI's place, at the CD's gain. Taken from the PlayStation. */
 	Sps,
-	Nsound,
+	/* FEATURE: the voices of the Classic's music (stream.c), each at its volume. The port's own. */
+	Svoice,
+	Nsound = Svoice + 3,
 };
 
 /*
@@ -915,6 +917,9 @@ static Sound sounds[Nsound] = {
 	[Smidi] = {.gain = 1, .early = 1, .floor = Quiet},
 	[Scd] = {.gain = 1, .early = Ahead, .floor = -1},
 	[Sps] = {.gain = 1, .early = Ahead, .floor = -1},
+	[Svoice] = {.gain = 1, .early = Ahead, .floor = -1},
+	[Svoice+1] = {.gain = 1, .early = Ahead, .floor = -1},
+	[Svoice+2] = {.gain = 1, .early = Ahead, .floor = -1},
 };
 static uint64_t nosound;	/* SDL's ticks before which no device is tried, 0 as one comes */
 static uint32_t silence[1024];
@@ -1188,6 +1193,25 @@ void
 sdlpstrackstop(void)
 {
 	stop(&sounds[Sps]);
+}
+
+/* sdlvoice: n bytes of voice i, a frame of its file at rate of channels. */
+void
+sdlvoice(int i, void *buf, int n, int rate, int channels)
+{
+	play(&sounds[Svoice+i], buf, n, rate, channels);
+}
+
+void
+sdlvoicestop(int i)
+{
+	stop(&sounds[Svoice+i]);
+}
+
+void
+sdlvoicegain(int i, float g)
+{
+	gain(&sounds[Svoice+i], g);
 }
 
 /*

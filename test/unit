@@ -7,7 +7,8 @@
 # dir holds a build's programs: a build's directory, which make all
 # fills, or the folder CI's Windows runner downloads. Each test of the
 # table below runs from the tree's root with its arguments, DIR among
-# them standing for dir/run/NAME, made empty first, and GAME for
+# them standing for dir/run/NAME, made empty first, RUN/OTHER for that
+# of a test above it, whose files it reads, and GAME for
 # dir/run/NAME.game, a game's directory holding test/nodata.cfg as its
 # LBA.CFG: the EMU8000 against its documents (emu8ktest), the Classic's
 # input and its bindings (inputtest), Alt+F4 and the Windows keys
@@ -15,14 +16,16 @@
 # retraces, pace and ticks (clocktest), lba.cfg read and written through
 # the port's files (cfgtest), the preferences' files and their writer
 # (filestest), a CD's image read on images of the test's own
-# (cdimagetest), the XMIDI's bank and tunes, whole and damaged
-# (miditest), sys/sdl.c on SDL's offscreen video and its virtual
-# gamepads (sdltest), and SDL's renderers' scale modes, Linux's software
-# renderer on SDL's dummy video (scaletest). A Windows build's tests
-# (NAME.exe) run natively under Git Bash or MSYS2, and on Linux under
-# tools/winerun, which starts this script again in its Wine prefix on
-# the project's Xephyr. The paths given to a test are relative to the
-# root, which a Windows test reads as they are, natively and under Wine.
+# (cdimagetest), a music file sought on files of the test's own
+# (dectest), the files of those two damaged (badfiles), the XMIDI's bank
+# and tunes, whole and damaged (miditest), sys/sdl.c on SDL's offscreen
+# video and its virtual gamepads (sdltest), and SDL's renderers' scale
+# modes, Linux's software renderer on SDL's dummy video (scaletest). A
+# Windows build's tests (NAME.exe) run natively under Git Bash or MSYS2,
+# and on Linux under tools/winerun, which starts this script again in
+# its Wine prefix on the project's Xephyr. The paths given to a test are
+# relative to the root, which a Windows test reads as they are, natively
+# and under Wine.
 
 set -Eeuo pipefail
 
@@ -39,6 +42,8 @@ tests=(
 	'cfgtest DIR GAME'
 	'filestest DIR'
 	'cdimagetest DIR'
+	'dectest DIR'
+	'badfiles DIR RUN/cdimagetest RUN/dectest'
 	'miditest DIR'
 	'sdltest -p DIR'
 	'scaletest'
@@ -78,6 +83,9 @@ for t in "${tests[@]}"; do
 		case ${args[i]} in
 		DIR)
 			args[i]=$run
+			;;
+		RUN/*)
+			args[i]=$dir/run/${args[i]#RUN/}
 			;;
 		GAME)
 			mkdir -p -- "$run.game"
