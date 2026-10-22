@@ -251,6 +251,19 @@ if( n==5 )
 				ListObjet[22].OldPosZ = ListObjet[22].PosObjZ = 3508 ;
 				break ;
 
+			case 48:
+				/*
+				 * FIXED: scene 48's actor 1, the forger's brother,
+				 * gives the red card in chapters 6 to 8 alone, and
+				 * the museum's grate lets a player move the
+				 * chapter past 8 without it, the red-lock doors of
+				 * FunFrock's headquarters then shut for good. His
+				 * life's last test of the chapter, at its byte 85,
+				 * takes 8 and the chapters after it.
+				 */
+				ListObjet[1].PtrLife[87] = LT_SUP_EQUAL ;
+				break ;
+
 			case 58:
 				/*
 				 * FIXED: scene 58's actor 1, Julia, has an

@@ -7,9 +7,7 @@
  * A byte of flags, low bit first, tells each of the next eight items: 1,
  * a byte to copy, or 0, a word, the length less 2 in its low 4 bits and
  * the distance back less 1 in its high 12, of bytes already written,
- * copied one at a time so that a copy may repeat what it writes. The
- * count is only compared with zero: a stream that overshoots it runs on,
- * as the assembly's did.
+ * copied one at a time so that a copy may repeat what it writes.
  */
 void
 Expand(void *src, void *dest, uint32_t count)
@@ -19,12 +17,13 @@ Expand(void *src, void *dest, uint32_t count)
 	int i;
 
 	/*
-	 * FIXED: LBA.EXE compares the count with zero after each item
-	 * alone, so that a count of 0 expands some 2^32 bytes, past the
-	 * stream and the destination. A count of 0 returns at once. Taken
-	 * from DotEmu's Android 1.06.
+	 * FIXED: LBA.EXE ends at a count of exactly 0 alone, so that a copy
+	 * past the end of damaged data, or a count of 0, runs on through
+	 * memory. It ends at 0 or below, here, as DotEmu's Android 1.06
+	 * does for a count of 0, and after each copy, as LBA2's Classic
+	 * 3.2.4 does.
 	 */
-	if (count == 0)
+	if ((int32_t)count <= 0)
 		return;
 	s = src;
 	d = dest;
@@ -44,7 +43,7 @@ Expand(void *src, void *dest, uint32_t count)
 			from = d - (w >> 4) - 1;
 			while (n-- > 0)
 				*d++ = *from++;
-			if (count == 0)
+			if ((int32_t)count <= 0)
 				return;
 		}
 	}

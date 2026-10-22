@@ -113,7 +113,11 @@ static  LONG    SizeWord        ;
 /*-------------------------------------------------------------------------*/
 
 static	UBYTE	BufferMultiText[256] ;
+#ifdef	FIXES
+static	LONG	FileMultiText = -1 ;
+#else
 static	LONG	IslandMultiText = -1 ;
+#endif
 static	LONG	NumMultiText = -1 ;
 
 LONG	FlecheForcee = FALSE ;
@@ -640,10 +644,25 @@ void	InitFileNar( char *file, LONG from )
 
 	offset = 0				;
 
+	/*
+	 * FIXED: LBA.EXE reads a bank's first number, the length of its
+	 * table, until it has one, for ever where the bank is cut short
+	 * before it, and reads that length into BufMemoSeek's 2048 bytes. A
+	 * bank without a table that fits is closed, its texts shown alone.
+	 */
+#ifdef	FIXES
+	Read( FdNar, &offset, 4L )		;
+	if ( !offset OR offset > 2048L )
+	{
+		CloseFdNar()	;
+		return		;
+	}
+#else
 	while(!offset)				 // Sans Filet
 	{
 		wr = Read( FdNar, &offset, 4L )	;
 	}
+#endif
 
 	MaxVoice = (offset/4)-1			;// Normalement en phase
 						 // avec MaxText mais bon,
@@ -711,12 +730,38 @@ void    PlaySpeakVoc(LONG fd)
 	WORD    method  ;
 	ULONG	volleft = 512 ;
 	ULONG	volright = 512 ;
+#ifdef	FIXES
+	LONG	whole	;
+#endif
 
 
 	Read( fd, &size, 4L )        ;
 	Read( fd, &sizelzss, 4L )    ;
+	/*
+	 * FIXED: LBA.EXE plays a voice that a bank cut short holds in part or
+	 * lacks, its sizes or its sound what memory held, plays the voice
+	 * before again for one of no bytes, and trusts sizes past the 256 KB
+	 * its buffers have for them. Such a voice is passed.
+	 */
+#ifdef	FIXES
+	FlagNextVoc = FALSE	;
+	if ( Read( fd, &method, 2L ) != 2 OR size <= 0
+	OR  (ULONG)size > 256*1024L OR (ULONG)sizelzss > 256*1024L )	return	;
+#else
 	Read( fd, &method, 2L )      ;
+#endif
 
+#ifdef	FIXES
+	if ( method == 0 )      whole = Read( fd, BufSpeak, size ) == (ULONG)size     ;
+	else
+	{
+		CopyScreen( Screen, Log )	;
+		whole = Read( fd, Screen, sizelzss ) == (ULONG)sizelzss	;/* 256Ko ds Screen */
+		if ( whole )	Expand( Screen, BufSpeak, size )	;
+		CopyScreen( Log, Screen )	;
+	}
+	if ( !whole )	return	;
+#else
 	if ( method == 0 )      Read( fd, BufSpeak, size )     ;
 	else
 	{
@@ -725,6 +770,7 @@ void    PlaySpeakVoc(LONG fd)
 		Expand( Screen, BufSpeak, size );
 		CopyScreen( Log, Screen )	;
 	}
+#endif
 
 	FlagNextVoc = *BufSpeak   ;
 /*
@@ -1625,16 +1671,35 @@ char    *GetMultiText( LONG text, char *dst )
 	char    *ptd    ;
 	LONG	smax ;
 
+	/*
+	 * FIXED: LBA.EXE keys the text it keeps on its number and the
+	 * island, so that once InitDial has loaded another bank, a text of
+	 * the same number from the bank before comes back. The key is the
+	 * bank, as in LBA2.
+	 */
+#ifdef	FIXES
+	if( (text == NumMultiText ) AND (LastFileInit == FileMultiText) )
+#else
 	if( (text == NumMultiText ) AND (Island == IslandMultiText) )
+#endif
 	{
 		strcpy( dst, BufferMultiText ) ;
 		return dst ;
 	}
 
+	/*
+	 * FIXED: LBA.EXE returns NULL for a text its bank lacks, and the
+	 * list of saves draws what it returns as its title, from address 0
+	 * when TEXT.HQR is missing. It returns the text emptied.
+	 */
 	if ( !GetText( text ))
 	{
 		*dst = 0	;
+#ifdef	FIXES
+		return dst	;
+#else
 		return 0L       ;
+#endif
 	}
 
 	pts = PtText		;
@@ -1649,7 +1714,11 @@ char    *GetMultiText( LONG text, char *dst )
 
 	MovMem( dst, BufferMultiText, smax+1 ) ;
 	NumMultiText = text ;
+#ifdef	FIXES
+	FileMultiText = LastFileInit ;
+#else
 	IslandMultiText = Island ;
+#endif
 
 	return(dst)     ;
 }

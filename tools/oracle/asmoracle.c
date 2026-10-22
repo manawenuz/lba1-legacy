@@ -51,7 +51,9 @@
  *		1000 calls
  *	line, box, block, screen, graph, mask, font
  *		the drawing modules, on a screen for each side: a million
- *		lines in and out of random clip boxes, then boxes, blocks copied
+ *		lines in and out of random clip boxes and a thousand from up
+ *		to 70000 out, half of them through the box, each in a child
+ *		that a fault or an alarm ends, then boxes, blocks copied
  *		between Log and Screen or within one, random graphs, masks
  *		made by both sides' CalcGraphMsk, strings in a random font,
  *		and the screen cleared and copied
@@ -227,6 +229,22 @@ readfile(char *path, long *np)
 	return b;
 }
 
+static uint32_t seglo[8], seghi[8];	/* the image's segments, as load mapped them */
+static int nseg;
+
+/* Copy up to n of the image's segments into lo and hi, and count them. */
+int
+segments(uint32_t *lo, uint32_t *hi, int n)
+{
+	int i;
+
+	for (i = 0; i < nseg && i < n; i++) {
+		lo[i] = seglo[i];
+		hi[i] = seghi[i];
+	}
+	return i;
+}
+
 /* Map the PT_LOAD segments of an ELF32 at their addresses. */
 static void
 load(char *path)
@@ -260,6 +278,11 @@ load(char *path)
 			MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE, -1, 0);
 		if (m == MAP_FAILED || m != (void*)(uintptr_t)lo)
 			fatal("cannot map %s's segments where they belong", path);
+		if (nseg < (int)nelem(seglo)) {
+			seglo[nseg] = lo;
+			seghi[nseg] = hi;
+			nseg++;
+		}
 		memcpy((void*)(uintptr_t)va, b + off, filesz);
 	}
 	free(b);
@@ -506,62 +529,87 @@ testexpand(void)
 	printf("expand: %d entries of the game's, %d differ\n", count, bad);
 }
 
-/* how an expansion of a count of 0 ended in a side's child */
+/* how an expansion ended in a side's child */
 static char*
 expandend(int status)
 {
 	if (WIFEXITED(status))
-		return WEXITSTATUS(status) == 0 ? "nothing written" : "written";
+		return WEXITSTATUS(status) == 0 ? "as asked" : "other bytes";
 	if (WIFSIGNALED(status) && WTERMSIG(status) == SIGPROF)
 		return "no end";
 	return "a fault";
 }
 
 /*
- * Expand of random streams for a count of 0: LBA.EXE's assembly
- * expanded some 2^32 bytes, past the stream and the destination. Each
- * side expands in a child that a fault or a quarter second's alarm
- * ends: the build's must write nothing, as ours.
+ * The Expand at fn, or ours for 0, of packed for count bytes, in a child
+ * that a fault or a quarter second's alarm ends: its status, 0 where it
+ * wrote the count's first bytes of whole and at most 16 past them, or
+ * nothing for a count of 0 or below.
+ */
+static int
+expandside(uintptr_t fn, uint8_t *packed, uint8_t *whole, int32_t count)
+{
+	static struct itimerval quarter = {{0, 0}, {0, 250000}};	/* by the child's time on the processor: a loaded machine can hold it longer */
+	static uint8_t dest[Maxlzs], before[Maxlzs];
+	uint32_t i, n, end;
+	int f0, status;
+	pid_t pid;
+
+	for (i = 0; i < sizeof dest; i++)
+		dest[i] = rnd();
+	memcpy(before, dest, sizeof dest);
+	n = count > 0 ? count : 0;
+	end = n > 0 ? n + 16 : 0;
+	f0 = failures();
+	pid = fork();
+	if (pid < 0)
+		fatal("fixes: cannot fork");
+	if (pid == 0) {
+		setitimer(ITIMER_PROF, &quarter, NULL);
+		if (fn == 0)
+			Expand(packed, dest, count);
+		else
+			acall(fn, 3, (int32_t)(uintptr_t)packed, (int32_t)(uintptr_t)dest, count);
+		_exit(memcmp(dest, whole, n) != 0 || memcmp(dest+end, before+end, sizeof dest - end) != 0
+			|| failures() != f0);
+	}
+	if (waitpid(pid, &status, 0) != pid)
+		fatal("fixes: cannot wait");
+	return status;
+}
+
+/*
+ * Expand of random streams for a count of 0, for one below it, then for
+ * one of 1 to all the stream's bytes, which its last copy may pass as
+ * damaged data's does: LBA.EXE's assembly went on past a count it did
+ * not end on, over some 2^32 bytes. The build's must stop, as ours.
  */
 static int
 fixexpand(void)
 {
-	static struct itimerval quarter = {{0, 0}, {0, 250000}};	/* by the child's time on the processor: a loaded machine can hold it longer */
-	static uint8_t packed[2*Maxlzs], dest[Maxlzs], before[Maxlzs];
+	static uint8_t packed[2*Maxlzs], whole[Maxlzs];
 	uintptr_t aexpand;
-	uint32_t i;
-	int r, s, f0, status[2];
-	pid_t pid;
+	uint32_t n;
+	int32_t count;
+	int r, ours, theirs;
 
 	aexpand = lookup("Expand");
-	for (r = 0; r < 200; r++) {
-		lzs(packed, 1 + rndn(256));
-		for (i = 0; i < sizeof dest; i++)
-			dest[i] = rnd();
-		memcpy(before, dest, sizeof dest);
-		for (s = 0; s < 2; s++) {
-			f0 = failures();
-			pid = fork();
-			if (pid < 0)
-				fatal("fixes: cannot fork");
-			if (pid == 0) {
-				setitimer(ITIMER_PROF, &quarter, NULL);
-				if (s == 0)
-					Expand(packed, dest, 0);
-				else
-					acall(aexpand, 3, (int32_t)(uintptr_t)packed, (int32_t)(uintptr_t)dest, 0);
-				_exit(memcmp(dest, before, sizeof dest) != 0 || failures() != f0);
-			}
-			if (waitpid(pid, &status[s], 0) != pid)
-				fatal("fixes: cannot wait");
-		}
-		if (status[0] != 0 || status[1] != 0) {
-			fail("fixes: Expand of a count of 0: ours %s, the assembly's %s",
-				expandend(status[0]), expandend(status[1]));
+	for (r = 0; r < 400; r++) {
+		n = 1 + rndn(256);
+		lzs(packed, n);
+		Expand(packed, whole, n);
+		count = 1 + rndn(n);
+		if (r < 200)
+			count = r < 100 ? 0 : -count;
+		ours = expandside(0, packed, whole, count);
+		theirs = expandside(aexpand, packed, whole, count);
+		if (ours != 0 || theirs != 0) {
+			fail("fixes: Expand of a stream of %u bytes for a count of %d: ours %s, the assembly's %s",
+				n, count, expandend(ours), expandend(theirs));
 			return 0;
 		}
 	}
-	printf("fixes: expand, %d streams expanded for a count of 0, nothing written\n", r);
+	printf("fixes: expand, %d streams expanded for a count of 0, below it or inside them, none past it but for a copy's end\n", r);
 	return 1;
 }
 

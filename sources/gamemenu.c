@@ -203,8 +203,20 @@ void	DrawFire( WORD x0, WORD y0, WORD x1, WORD y1, WORD coul )
 void	WaitReleaseSpace()
 {
 	SaveTimer() ;
+	/*
+	 * FIXED: LBA.EXE waits for Space and Escape alone, so that a
+	 * dialogue or a question closed by another key goes back to the
+	 * game with it down, which the next frame takes for its own: Shift
+	 * for the inventory, Return for the camera, H for the holomap. This
+	 * waits for every key's release but the arrows', as the quit menu's
+	 * Continue does.
+	 */
+#ifdef	FIXES
+	while( Key OR Fire ) ;
+#else
 	while( (Fire & F_SPACE)
 	OR (Key == K_ESC) ) ;
+#endif
 	RestoreTimer() ;
 }
 
@@ -487,8 +499,13 @@ void	MenuComportement()
 
 	if( Comportement == C_PROTOPACK )
 	{
+#ifdef	FIXES
+		SetComportement( C_NORMAL ) ;	// le bourdonnement arrêté
+		HQ_SaveSamples() ;		// et les boucles mises de côté
+#else
 		HQ_StopSample() ;
 		SetComportement( C_NORMAL ) ;
+#endif
 	}
 
 	ptrobj = &ListObjet[NUM_PERSO] ;
@@ -588,6 +605,10 @@ void	MenuComportement()
 
 	FlagSpeak = memoflagspeak ;
 	InitDial( START_FILE_ISLAND+Island ) ;
+
+#ifdef	FIXES
+	HQ_RestoreSamples() ;	// les boucles reprises
+#endif
 
 	RestoreTimer() ;
 }
@@ -1104,8 +1125,20 @@ argexit:
 
 	InitDial( START_FILE_ISLAND+Island ) ;
 
+#ifdef	FIXES
 	while( Key == K_ESC ) ;
 
+	/*
+	 * FIXED: LBA.EXE goes back to the game with the key that closed
+	 * the found object's box still down, Escape alone waited for, so
+	 * that the next frame takes Space for Twinsen's action or a jump
+	 * and Shift for the inventory. This waits for every key's release
+	 * but the arrows', as the quit menu's Continue does.
+	 */
+	while( Key OR Fire ) ;
+#else
+	while( Key == K_ESC ) ;
+#endif
 }
 
 /*══════════════════════════════════════════════════════════════════════════*/
@@ -2282,7 +2315,11 @@ LONG	OptionsMenu()
 
 	CopyScreen( Log, Screen ) ;
 
+#ifdef	FIXES
+	HQ_SaveSamples() ;	// les boucles du jeu gardées de côté
+#else
 	HQ_StopSample() ;
+#endif
 #ifdef	CDROM
 	PlayCdTrack( 9 ) ;
 #else
@@ -2325,6 +2362,15 @@ LONG	OptionsMenu()
 	}
 	CopyScreen( Screen, Log ) ;
 	Flip() ;
+	/*
+	 * FIXED: LBA.EXE goes back to the game with the key that chose
+	 * Return to game still down, which the next frame takes for
+	 * Twinsen's action, or Return for the camera's recentring. This
+	 * waits for its release, as the quit menu's Continue does.
+	 */
+#ifdef	FIXES
+	if( select == 15 )	while( Key OR Fire ) ;
+#endif
 
 	return FALSE ;
 }
@@ -2382,7 +2428,15 @@ void	SavedGameManagement()
 {
 	WORD	select ;
 	WORD	flag = 0 ;
+	/*
+	 * FIXED: LBA.EXE keeps the player's name in 29 bytes, where a name of
+	 * 29 letters takes 30 with its end. The array holds it whole.
+	 */
+#ifdef	FIXES
+	UBYTE	memoplayername[MAX_SIZE_PLAYER_NAME+1] ;
+#else
 	UBYTE	memoplayername[MAX_SIZE_PLAYER_NAME] ;
+#endif
 	UBYTE	memogamepath[_MAX_PATH] ;
 
 	CopyScreen( Log, Screen ) ;
@@ -2410,6 +2464,19 @@ void	SavedGameManagement()
 					LONG	handle ;
 
 					ptrs = ptr = LoadMalloc( GamePathname ) ;
+					/*
+					 * FIXED: LBA.EXE copies from address 0 a
+					 * save it cannot load, as one deleted
+					 * outside the game since it was listed.
+					 * It is then left uncopied.
+					 */
+#ifdef	FIXES
+					if( !ptrs )
+					{
+						CopyScreen( Screen, Log ) ;
+						break ;
+					}
+#endif
 					size = FileSize( GamePathname ) ;
 					num = *ptr++ ;		// num version
 					n = strlen( ptr ) + 1 ; // size player name
@@ -2622,6 +2689,15 @@ LONG	MainGameMenu()
 					Cls() ;
 					Flip() ;
 					Palette( PtrPal ) ;
+					/*
+					 * FIXED: the movie's fade set FlagBlackPal, which the
+					 * scene's Palette leaves saying black, so that the next
+					 * fade to black cut to black at once. It is cleared, as
+					 * FadeToPal clears it.
+					 */
+#ifdef	FIXES
+					FlagBlackPal = FALSE ;
+#endif
 #endif
 				}
 
@@ -2647,6 +2723,15 @@ LONG	MainGameMenu()
 					Cls() ;
 					Flip() ;
 					Palette( PtrPal ) ;
+					/*
+					 * FIXED: the movie's fade set FlagBlackPal, which the
+					 * scene's Palette leaves saying black, so that the next
+					 * fade to black cut to black at once. It is cleared, as
+					 * FadeToPal clears it.
+					 */
+#ifdef	FIXES
+					FlagBlackPal = FALSE ;
+#endif
 #endif
 				}
 				CopyScreen( Log, Screen ) ;
@@ -2674,7 +2759,11 @@ LONG	QuitMenu()
 	LONG memoflagspeak ;
 
 	CopyScreen( Log, Screen ) ;
+#ifdef	FIXES
+	HQ_SaveSamples() ;	// les boucles mises de côté
+#else
 	HQ_StopSample() ;
+#endif
 
 	while( TRUE )
 	{
@@ -2690,6 +2779,17 @@ LONG	QuitMenu()
 		switch( select )	// num mess
 		{
 			case 28: // continue
+				/*
+				 * FIXED: LBA.EXE goes back to the game with the key
+				 * that chose Continue still down, which the next
+				 * frame takes for Twinsen's action. This waits for
+				 * its release, as the inventory does. LbaWin waits
+				 * for Key alone, which holds no fire key here.
+				 */
+#ifdef	FIXES
+				while( Key OR Fire ) ;
+				HQ_RestoreSamples() ;	// et reprises
+#endif
 				return FALSE ;
 
 			case 27: // abandonner

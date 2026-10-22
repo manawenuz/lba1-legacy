@@ -1221,11 +1221,33 @@ void	DoLife( WORD numobj )
 				Cls() ;
 				Flip();
 				Palette( PtrPal ) ;
+				/*
+				 * FIXED: the fade before set FlagBlackPal, which
+				 * the scene's Palette leaves saying black, so that
+				 * the next fade to black cut to black at once. It
+				 * is cleared, as FadeToPal clears it.
+				 */
+#ifdef	FIXES
+				FlagBlackPal = FALSE ;
+#endif
 #ifdef	CDROM
 				FlagDisplayText = memoflagdisplaytext ;
 #endif
+				/*
+				 * FIXED: LBA.EXE waits here for Space and
+				 * Escape alone, so that Sendell's message
+				 * closed by another key goes on with it down,
+				 * which the game takes for its own once the
+				 * movie after has played. WaitReleaseSpace
+				 * waits for every key's release but the
+				 * arrows', as after the other dialogues.
+				 */
+#ifdef	FIXES
+				WaitReleaseSpace() ;
+#else
 				while( (Fire & F_SPACE)
 				OR (Key == K_ESC) ) ;
+#endif
 				RestoreTimer() ;
 #endif
 				break ;

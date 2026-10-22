@@ -16,13 +16,14 @@ Expand	PROC USES ESI EDI EBX EBP,\
 					; et puis j'ai plus besoin de lire
 					; d'autre parametres... d'ou BP !
 					; BP = decomp size
-	; FIXED: LBA.EXE compares the count with zero after each item
-	; alone, so that a count of 0 expands some 2^32 bytes, past the
-	; stream and the destination. A count of 0 returns at once. Taken
-	; from DotEmu's Android 1.06.
+	; FIXED: LBA.EXE ends at a count of exactly 0 alone, so that a
+	; copy past the end of damaged data, or a count of 0, runs on
+	; through memory. It ends at 0 or below, here, as DotEmu's Android
+	; 1.06 does for a count of 0, and after each copy, as LBA2's
+	; Classic 3.2.4 does.
 IFDEF	FIXES
 	or	ebp, ebp
-	jz	termine
+	jle	termine
 ENDIF
 boucle:
 	mov	dx, 8			; 1 octet info pour 8 data de 8 ou
@@ -62,7 +63,11 @@ copie:					; ici on a 16 bits formant un offset
 
 	mov	esi, eax		; restore si
 	or	ebp, ebp		; il en reste ?
+IFDEF	FIXES
+	jle	termine			; ...
+ELSE
 	jz	termine			; ...
+ENDIF
 	dec	dx			; il reste des bits d'info ?
 	jnz	next                    ; ...
 	jmp	boucle                  ; ...
