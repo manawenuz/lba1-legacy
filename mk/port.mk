@@ -453,12 +453,13 @@ $(O)/sys/%.res.o: sys/%.rc sys/lba.manifest
 	$(CROSS)windres -O coff -o $@ $<
 
 # test runs what needs the tree alone: the unit tests (test/unit), the
-# game's start without its files (test/nodata) and lbasave's saves
-# (test/lbasave check).
+# game's start without its files (test/nodata), lbasave's saves
+# (test/lbasave check) and lbapatch's refusals (test/lbapatch refuse).
 test: all
 	test/unit $(O)
 	test/nodata -x $(O)/lba$(EXE)
 	test/lbasave check -x $(O)/lbasave$(EXE)
+	test/lbapatch refuse
 
 # check runs lint and test, then the tests on the game's files that
 # LBATMP holds: the oracles, where tools/extract has put the CD's

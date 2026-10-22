@@ -114,6 +114,8 @@ tests() {
 		try 'the cuts of the tracks' "$ogg" "$LBATMP/pcmusic" -- \
 			python3 -I tools/cuts.py -x "$dir/pcm" -c sys/cuts.c
 	fi
+	try 'the fixed files' "$game" "$LBATMP/gog/cd" "$gog" "$ps" "$LBATMP/e2e/mine9.in" -- \
+		test/lbapatch check -x "$dir/lba$exe"
 	try 'the records' "$E2E"/*.in -- test/e2e check -x "$dir/lba$exe"
 	if [[ -z $exe ]]; then
 		try 'the music in real time' "$game" "$E2E/fixtures/soundawe" "$E2E/fixtures/soundout" -- \
