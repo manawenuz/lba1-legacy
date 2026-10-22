@@ -231,6 +231,10 @@ void	Introduction()
 	// history text
 
 #ifdef	CDROM
+#ifndef	DOS
+	/* FEATURE: the disk version leaves the CD's music aside. Taken from the floppy release. */
+	if( !FlagDiskVersion )
+#endif
 	StopMusicCD() ;
 //	FadeMusicMidi( 1 ) ;
 #endif
@@ -645,11 +649,12 @@ startloop:
 #ifdef	CDROM
 #ifndef	DOS
 		/*
-		 * FEATURE: with MusicTracks: Midi, the credits play tune 9 from
-		 * the XMIDI once the tune before has ended, as in the disk
-		 * version. Taken from the disk version.
+		 * FEATURE: with MusicTracks: Midi, and in the floppy release's
+		 * play, the credits play tune 9 from the XMIDI once the tune
+		 * before has ended, as in the disk version. Taken from the disk
+		 * version.
 		 */
-		if( MusicTracks == TRACKS_MIDI )
+		if( (MusicTracks == TRACKS_MIDI) OR FlagDiskVersion )
 		{
 			if( !IsMidiPlaying() )	PlayMidiFile( 9 ) ;
 		}
@@ -886,11 +891,12 @@ startloop:
 #ifdef	CDROM
 #ifndef	DOS
 					/*
-					 * FEATURE: with MusicTracks: Midi, the café
-					 * leaves the music as it is, as in the disk
-					 * version. Taken from the disk version.
+					 * FEATURE: with MusicTracks: Midi, and in the
+					 * floppy release's play, the café leaves the
+					 * music as it is, as in the disk version. Taken
+					 * from the disk version.
 					 */
-					if( MusicTracks != TRACKS_MIDI )
+					if( (MusicTracks != TRACKS_MIDI) AND (!FlagDiskVersion) )
 #endif
 					PlayCdTrack( 8 ) ;	// funkyrock
 #endif
@@ -1665,10 +1671,11 @@ void	ReadVolumeSettings()
 #ifndef	DOS
 	/*
 	 * FEATURE: the voices' volume before the master's while the voices
-	 * play, their samples the wave driver's, then after the entries
-	 * the entry Escape picks, the first. Taken from the Classic 3.2.3.
+	 * play, their samples the wave driver's, but in the disk version,
+	 * whose voices stay off, then after the entries the entry Escape
+	 * picks, the first. Taken from the Classic 3.2.3.
 	 */
-	if (Wave_Driver_Enable)
+	if (Wave_Driver_Enable AND !FlagDiskVersion)
 	{
 		GameVolumeMenu[4+i*2]	= 11 ;
 		GameVolumeMenu[4+i*2+1]	= 0x1004 ;
@@ -1758,6 +1765,10 @@ void	InitProgram()
 #endif
 
 #ifdef	CDROM
+#ifndef	DOS
+	/* FEATURE: the disk version shows its dialogues as text alone. Taken from the floppy release. */
+	if( !FlagDiskVersion )
+#endif
 	InitVoiceFile()	;
 #endif
 #ifndef	DOS
@@ -1857,8 +1868,16 @@ void	TheEnd( WORD num, UBYTE *error )
 #endif
 
 #ifdef	CDROM
+#ifndef	DOS
+	/* FEATURE: the disk version leaves the voices and the CD aside. Taken from the floppy release. */
+	if( !FlagDiskVersion )
+	{
+#endif
 	ClearVoiceFile()	;
 	ClearCDR() ;
+#ifndef	DOS
+	}
+#endif
 #endif
 	ClearAdelineSystem() ;
 
@@ -1969,6 +1988,20 @@ int	main( int argc, char *argv[] )
 #endif
 
 	GetDiskEnv( argv[0] ) ;		/* org path program path... */
+
+#ifndef	DOS
+	/*
+	 * FEATURE: a game's directory holding the floppy release's stills,
+	 * FLA_GIF.HQR, plays as the disk version, its source built with CDROM
+	 * undefined: the dialogues in text, the music from the XMIDI and the
+	 * movies as stills, the CD left aside. Taken from the floppy release.
+	 */
+	if( FileSize( "FLA_GIF.HQR" ) )
+	{
+		FlagDiskVersion = TRUE ;
+		FlaFromCD = FALSE ;
+	}
+#endif
 
 	InitProgram() ;			/* init graphmode timer ... */
 
@@ -2081,6 +2114,17 @@ int	main( int argc, char *argv[] )
 #else
 
 #ifdef	CDROM
+#ifndef	DOS
+	/*
+	 * FEATURE: the disk version leaves the CD aside, its movies' path
+	 * the hard disk's. Taken from the floppy release.
+	 */
+	if( FlagDiskVersion )
+	{
+		strcpy( PathFla, "FLA\\" ) ;
+	}
+	else
+#endif
 	if( InitCDR( "CD_LBA" ) )
 	{
 		/*

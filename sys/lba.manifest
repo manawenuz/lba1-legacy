@@ -5,9 +5,10 @@
     activeCodePage makes the process's code page UTF-8, from Windows 10
     version 1903 on, so that the C library's calls on paths, fopen,
     opendir and stat among them, take as they are the paths SDL gives in
-    UTF-8: the arguments, the preferences' folder and the program's. The
-    trust and the systems supported are those of mingw-w64's default
-    manifest, which this one replaces where the toolchain links it.
+    UTF-8: the arguments, the preferences' folder, the program's and the
+    user's Saved Games. The trust and the systems supported are those of
+    mingw-w64's default manifest, which this one replaces where the
+    toolchain links it.
   -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>

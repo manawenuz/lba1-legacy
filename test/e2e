@@ -3,10 +3,10 @@
 # e2e: record the port playing a scenario, and replay the records to
 # check that a build shows the same screens and leaves the same files.
 #
-#     test/e2e record [-f dir] [-c cd]... [-g game]... [-k 'key: value']... [-s scenario] [-D WxH] [-R hz] [-x exe] name
+#     test/e2e record [-f dir] [-c cd]... [-g game]... [-d folder] [-k 'key: value']... [-s scenario] [-D WxH] [-R hz] [-x exe] name
 #     test/e2e check [-x exe] [name...]
 #     test/e2e keep [-x exe] [name...]
-#     test/e2e derive [-c cd]... [-g game]... [-k 'key: value']... [-x exe] from name
+#     test/e2e derive [-c cd]... [-g game]... [-d folder] [-k 'key: value']... [-x exe] from name
 #
 # record plays test/name.keys (tools/xkeys), or test/scenario.keys with
 # -s, on the port in our Xephyr, its preferences starting as a copy of
@@ -17,8 +17,9 @@
 # files are the reference: replayed, the input must show the same
 # screens, play the same sound and leave the same bytes, whatever the
 # build or the system. With -k the preferences hold lba.cfg, dir's, else
-# the first game directory's, each key of -k set in it: the lines the
-# game's reader reads as the key dropped, and the key's line added last.
+# the first game directory's, or with -d the folder's or the program's,
+# each key of -k set in it: the lines the game's reader reads as the key
+# dropped, and the key's line added last.
 #
 # check replays each record (all by default) on exe, as fast as it goes,
 # and compares its sums with the reference, then the files it left:
@@ -53,12 +54,18 @@
 # said so. derive makes the record name from the input and preferences
 # of from, replayed on cd and game, each key of -k set in their lba.cfg:
 # the replay must show from's screens, the sound alone changing, and its
-# sums and the files it left are kept as name's reference. E2E, if set,
-# names the records' directory in place of $LBATMP/e2e. A record keeps
-# the display it was made on, which its replays take, so that the wide
-# screen has the record's width on every display: record's -D makes it
-# as on a display of WxH, the Xephyr's otherwise. With -R the port takes
-# the display's refresh as hz, 0 for unknown or 1 to 1000, which
+# sums and the files it left are kept as name's reference. With -d
+# folder, in place of -c and -g, the record starts as a player starts
+# the program put into an install's folder: in a farm of links to each
+# entry of $LBATMP/folder, the program copied into it, and its lba.cfg
+# beside it where the folder holds none of its own, the farm current and
+# no -g or -c given, so that the port finds the install there. The
+# record keeps folder (name.dir), which its replays start in. E2E, if
+# set, names the records' directory in place of $LBATMP/e2e. A record
+# keeps the display it was made on, which its replays take, so that the
+# wide screen has the record's width on every display: record's -D makes
+# it as on a display of WxH, the Xephyr's otherwise. With -R the port
+# takes the display's refresh as hz, 0 for unknown or 1 to 1000, which
 # DisplaySync paces the game and its presents by, and the record keeps
 # its frame, as it keeps the frame of the display it ran on otherwise.
 
@@ -75,10 +82,10 @@ CD0=pc		# the CD a record plays on by default, in $LBATMP
 GAME0=pc/LBA	# its game's directory
 
 usage() {
-	echo "usage: e2e record [-f dir] [-c cd]... [-g game]... [-k 'key: value']... [-s scenario] [-D WxH] [-R hz] [-x exe] name" >&2
+	echo "usage: e2e record [-f dir] [-c cd]... [-g game]... [-d folder] [-k 'key: value']... [-s scenario] [-D WxH] [-R hz] [-x exe] name" >&2
 	echo "       e2e check [-x exe] [name...]" >&2
 	echo "       e2e keep [-x exe] [name...]" >&2
-	echo "       e2e derive [-c cd]... [-g game]... [-k 'key: value']... [-x exe] from name" >&2
+	echo "       e2e derive [-c cd]... [-g game]... [-d folder] [-k 'key: value']... [-x exe] from name" >&2
 	exit 2
 }
 
@@ -99,6 +106,7 @@ shift
 fixture=
 cdirs=()
 gdirs=()
+sdir=
 scenario=
 display=()
 refresh=()
@@ -109,6 +117,7 @@ while (( $# )); do
 	-f) fixture=$(cd -- "${2:?}" && pwd); shift 2 ;;
 	-c) cdirs+=("${2:?}"); shift 2 ;;
 	-g) gdirs+=("${2:?}"); shift 2 ;;
+	-d) sdir=${2:?}; shift 2 ;;
 	-s) scenario=${2:?}; shift 2 ;;
 	-D) [[ ${2:-} =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || usage; display=(-D "$2"); shift 2 ;;
 	-R)
@@ -135,10 +144,13 @@ dll=$(dirname -- "$exe")/SDL3.dll
 (( ${#display[@]} == 0 )) || [[ $cmd == record ]] || usage
 (( ${#refresh[@]} == 0 )) || [[ $cmd == record ]] || usage
 (( ${#lines[@]} == 0 )) || [[ $cmd == record || $cmd == derive ]] || usage
+[[ -z $sdir || $cmd == record || $cmd == derive ]] || usage
+[[ -z $sdir ]] || { [[ ${cdirs[*]} == "$CD0" ]] && (( ${#gdirs[@]} == 0 )); } || usage
+[[ -z $sdir ]] || inlbatmp "$sdir" || { echo "e2e: no install $LBATMP/$sdir" >&2; exit 1; }
 (( ${#gdirs[@]} )) || gdirs=("$GAME0")
-if [[ $cmd == record || $cmd == derive ]]; then
+if [[ -z $sdir && ( $cmd == record || $cmd == derive ) ]]; then
 	for g in "${gdirs[@]}"; do
-		inlbatmp "$g" || { echo "e2e: no game $LBATMP/$g (tools/extract unpacks the CD's, -g names another)" >&2; exit 1; }
+		inlbatmp "$g" || { echo "e2e: no game $LBATMP/$g (tools/extract unpacks the CD's, -g and -d name another)" >&2; exit 1; }
 	done
 	for c in "${cdirs[@]}"; do
 		[[ $c == - ]] || incd "$c" || { echo "e2e: no CD $LBATMP/$c" >&2; exit 1; }
@@ -219,6 +231,40 @@ gameof() {
 	fi
 }
 
+# setdir name: the install's folder the record starts in, kept beside it
+setdir() {
+	if [[ -z $sdir ]]; then
+		rm -f -- "$E2E/$1.dir"
+	else
+		echo "$sdir" > "$E2E/$1.dir"
+	fi
+}
+
+# dirof name: the install's folder the record starts in, or nothing
+dirof() {
+	if [[ -f $E2E/$1.dir ]]; then
+		cat -- "$E2E/$1.dir"
+	fi
+}
+
+# farm dir name: $RUN/farm made again, a link to each entry of
+# $LBATMP/dir, exe copied in as name, and the lba.cfg beside exe where
+# the folder holds none of its own
+farm() {
+	local e
+	rm -rf -- "${RUN:?}/farm"
+	mkdir -p "$RUN/farm"
+	for e in "$LBATMP/$1"/*; do
+		[[ -e $e || -L $e ]] || continue
+		ln -s -- "$e" "$RUN/farm/"
+	done
+	rm -f -- "$RUN/farm/$2"
+	cp -- "$exe" "$RUN/farm/$2"
+	if [[ -z $(cfgof "$LBATMP/$1") ]]; then
+		cp -- "$(dirname -- "$exe")/lba.cfg" "$RUN/farm/lba.cfg"
+	fi
+}
+
 # winof path: a directory of $LBATMP, or a CD's image there, as the
 # Windows build names it, the default CD's own on L:, which winerun
 # gives it
@@ -233,6 +279,11 @@ winof() {
 # missing name: the directory of the record that is not there, if one is
 missing() {
 	local c d
+	d=$(dirof "$1")
+	if [[ -n $d ]]; then
+		inlbatmp "$d" || echo "$d"
+		return
+	fi
 	while read -r c; do
 		if [[ $c != - ]] && ! incd "$c"; then
 			echo "$c"
@@ -279,13 +330,19 @@ left() {
 }
 
 # setkeys: each key of -k set in the preferences' lba.cfg, which a copy
-# of the first game directory's starts where the preferences hold none
+# of the first game directory's, or of the folder's or the program's
+# with -d, starts where the preferences hold none
 setkeys() {
 	local cfg l
 	(( ${#lines[@]} )) || return 0
 	cfg=$(cfgof "$RUN/pref")
 	if [[ -z $cfg ]]; then
-		cfg=$(cfgof "$LBATMP/${gdirs[0]}")
+		if [[ -n $sdir ]]; then
+			cfg=$(cfgof "$LBATMP/$sdir")
+			[[ -n $cfg ]] || cfg=$(cfgof "$(dirname -- "$exe")")
+		else
+			cfg=$(cfgof "$LBATMP/${gdirs[0]}")
+		fi
 		[[ -n $cfg ]] || { echo "e2e: no lba.cfg to set keys in" >&2; exit 1; }
 		cp -- "$cfg" "$RUN/pref/lba.cfg"
 		cfg=$RUN/pref/lba.cfg
@@ -306,15 +363,22 @@ record() {
 	cp -R -- "$RUN/pref" "$E2E/$name.pref"
 	setcd "$name"
 	setgame "$name"
-	for d in "${gdirs[@]}"; do
-		args+=(-g "$LBATMP/$d")
-	done
-	for d in "${cdirs[@]}"; do
-		[[ $d == - ]] || args+=(-c "$LBATMP/$d")
-	done
-	stage "$RUN/prog" lba
-	SDL_AUDIO_DRIVER=dummy "$TOOLS/xkeys" -c lba -o "$LBATMP/cap/e2e/$name" "$keys" "$RUN/prog/lba" \
-		"${args[@]}" "${display[@]}" "${refresh[@]}" -p "$RUN/pref" -r "$E2E/$name.in" -s "$E2E/$name.sums"
+	setdir "$name"
+	if [[ -n $sdir ]]; then
+		farm "$sdir" lba
+		(cd -- "$RUN/farm" && SDL_AUDIO_DRIVER=dummy "$TOOLS/xkeys" -c lba -o "$LBATMP/cap/e2e/$name" \
+			"$keys" "$RUN/farm/lba" "${display[@]}" "${refresh[@]}" -p "$RUN/pref" -r "$E2E/$name.in" -s "$E2E/$name.sums")
+	else
+		for d in "${gdirs[@]}"; do
+			args+=(-g "$LBATMP/$d")
+		done
+		for d in "${cdirs[@]}"; do
+			[[ $d == - ]] || args+=(-c "$LBATMP/$d")
+		done
+		stage "$RUN/prog" lba
+		SDL_AUDIO_DRIVER=dummy "$TOOLS/xkeys" -c lba -o "$LBATMP/cap/e2e/$name" "$keys" "$RUN/prog/lba" \
+			"${args[@]}" "${display[@]}" "${refresh[@]}" -p "$RUN/pref" -r "$E2E/$name.in" -s "$E2E/$name.sums"
+	fi
 	left "$RUN/pref" "$E2E/$name.out"
 	echo "$name: recorded, $(screens "$E2E/$name.sums") screens, $(outfiles "$E2E/$name.out" | wc -l) files"
 }
@@ -324,11 +388,22 @@ record() {
 # (sdl.c's watchdog), leaves the sums short, but for a failure past its
 # last screen
 replay() {
-	local name=$1 out=$2 c d args=()
+	local name=$1 out=$2 c d s args=()
+	s=$(dirof "$name")
 	status=0
 	fresh "$E2E/$name.pref"
 	: > "$out"
-	if [[ $exe == *.exe ]]; then
+	if [[ -n $s && $exe == *.exe ]]; then
+		farm "$s" lba.exe
+		rm -f -- "$RUN/farm/$(basename -- "$dll")"
+		cp -- "$dll" "$RUN/farm/"
+		"$TOOLS/winerun" -q "$RUN/farm/lba.exe" -p "$(win "$RUN/pref")" -i "$(win "$E2E/$name.in")" \
+			-s "$(win "$out")" > "$RUN/log" 2>&1 || status=$?
+	elif [[ -n $s ]]; then
+		farm "$s" lba
+		(cd -- "$RUN/farm" && SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy ./lba \
+			-p "$RUN/pref" -i "$E2E/$name.in" -s "$out" > "$RUN/log" 2>&1) || status=$?
+	elif [[ $exe == *.exe ]]; then
 		stage "$RUN/win" lba.exe
 		cp -- "$dll" "$RUN/win/"
 		while read -r d; do
@@ -423,7 +498,7 @@ keep() {
 }
 
 # derive from name: the record name made from from's input and
-# preferences, replayed on the CDs and game directories
+# preferences, replayed on the CDs, game directories or install's folder
 # given, which must show from's screens
 derive() {
 	local from=$1 name=$2 out=$RUN/$2.sums k msg=
@@ -442,6 +517,7 @@ derive() {
 	done
 	setcd "$name"
 	setgame "$name"
+	setdir "$name"
 	replay "$name" "$out"
 	if ! cmp -s <(grep '^[0-9]' "$E2E/$from.sums") <(grep '^[0-9]' "$out"); then
 		msg="the screens differ from $from's"
@@ -450,12 +526,12 @@ derive() {
 	fi
 	if [[ -n $msg ]]; then
 		echo "e2e: $name: $msg" >&2
-		rm -rf -- "${E2E:?}/$name.in" "${E2E:?}/$name.pref" "${E2E:?}/$name.cd" "${E2E:?}/$name.game"
+		rm -rf -- "${E2E:?}/$name.in" "${E2E:?}/$name.pref" "${E2E:?}/$name.cd" "${E2E:?}/$name.game" "${E2E:?}/$name.dir"
 		exit 1
 	fi
 	cp -- "$out" "$E2E/$name.sums"
 	left "$RUN/pref" "$E2E/$name.out"
-	echo "$name: derived from $from on ${cdirs[*]}, $(grep -c '^[0-9]' "$out") screens," \
+	echo "$name: derived from $from on ${sdir:-${cdirs[*]}}, $(grep -c '^[0-9]' "$out") screens," \
 		"$(outfiles "$E2E/$name.out" | wc -l) files"
 }
 

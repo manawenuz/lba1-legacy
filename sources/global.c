@@ -34,6 +34,7 @@ LONG	RestartMusic = FALSE ;	// FEATURE: the scene's tune held for its first fram
 UBYTE	SavingEnable = TRUE ;	// FEATURE: whether Escape left a game to save. Taken from LBA2.
 LONG	FlagPal = FALSE ;	// FIXED: the Classic leaves a scene come in without a fade the palette of the scene left. FlagPal has the scene's own palette set at its first frame, as LBA2's does.
 LONG	FlagSkipLogo = TRUE ;	// FEATURE: lba.cfg's SkipLogo, a key passing the logo at the start, ON unless the file says OFF. Taken from the Classic 3.2.3.
+LONG	FlagDiskVersion = FALSE ;	// FEATURE: the floppy release played as the disk version, the source built with CDROM undefined. Taken from the floppy release.
 #endif
 
 UBYTE	String[256] ;

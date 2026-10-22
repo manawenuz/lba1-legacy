@@ -43,7 +43,9 @@ void	decclose(Decoder*);
 int	isdir(const char*);
 void	setpref(char*);
 void	setdirs(char*, char**, int, char**, int);
+void	bindcds(char**, int);
 int	bindpath(int, char*, char*, char*, int);
+int	bindimage(int, char*, char*, char*, char*, int);
 int	bindfile(int, char*, char*, char*, int);
 int	bindtext(int, char*, const char*, char*, int);
 int	setprogdir(const char*);
@@ -70,6 +72,13 @@ uint32_t	Write(int32_t, void*, uint32_t);
 void	Close(int32_t);
 int32_t	Seek(int32_t, int32_t, int32_t);
 uint32_t	FileSize(char*);
+
+/* install.c */
+char*	startin(char*, const char*, char**, int, const char*);
+void	setdrives(int);
+#ifndef _WIN32
+int	cdmount(char*, char*, int);
+#endif
 
 /* mem.c */
 void	meminit(void);

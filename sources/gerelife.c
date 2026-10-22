@@ -336,6 +336,11 @@ void	DoFuncLife( T_OBJET *ptrobj )
 		case LF_CDROM:
 #ifdef	CDROM
 //Message( "CDROM TRUE" ) ;
+#ifndef	DOS
+			/* FEATURE: the scripts' test of the CD false in the disk version. Taken from the floppy release. */
+			if( FlagDiskVersion )	Value = 0 ;
+			else
+#endif
 			Value = 1 ;
 #else
 //Message( "CDROM FALSE" ) ;
@@ -1360,11 +1365,11 @@ void	DoLife( WORD numobj )
 #ifdef	CDROM
 #ifndef	DOS
 				/*
-				 * FEATURE: with MusicTracks: Midi, the script's
-				 * track is passed by, as in the disk version. Taken
-				 * from the disk version.
+				 * FEATURE: with MusicTracks: Midi, and in the floppy
+				 * release's play, the script's track is passed by, as
+				 * in the disk version. Taken from the disk version.
 				 */
-				if( MusicTracks == TRACKS_MIDI )	PtrPrg++ ;
+				if( (MusicTracks == TRACKS_MIDI) OR FlagDiskVersion )	PtrPrg++ ;
 				else
 #endif
 				PlayCdTrack( *PtrPrg++ ) ;

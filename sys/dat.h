@@ -12,6 +12,7 @@ enum
 	Ahead = 8,	/* the CD's and the music's files' frames handed on before the clock passes them */
 	Ngame = 8,	/* the game's directories at most, -g's (sdl.c) */
 	Ncd = 8,	/* the CDs at most, -c's (sdl.c) */
+	Nrow = 10,	/* an install's binds at most (install.c) */
 };
 
 enum

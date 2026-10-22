@@ -124,6 +124,7 @@ extern	LONG	RestartMusic ;
 extern	UBYTE	SavingEnable ;
 extern	LONG	FlagPal ;
 extern	LONG	FlagSkipLogo ;
+extern	LONG	FlagDiskVersion ;
 extern	LONG	EscTimer ;
 extern	WORD	LoadKeyFrame[] ;
 extern	ULONG	LoadKeyTime[] ;

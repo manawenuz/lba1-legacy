@@ -147,6 +147,33 @@ setdirs(char *pref, char **game, int ngame, char **cd, int ncd)
 	(void)ncd;
 }
 
+char*
+startin(char *pref, const char *base, char **cd, int ncd, const char *saved)
+{
+	(void)pref;
+	(void)base;
+	(void)cd;
+	(void)ncd;
+	(void)saved;
+	return NULL;
+}
+
+int
+findhost(const char *dir, const char *name, char *buf, int n)
+{
+	(void)dir;
+	(void)name;
+	(void)buf;
+	(void)n;
+	return 0;
+}
+
+void
+setdrives(int on)
+{
+	(void)on;
+}
+
 void
 setwriter(void (*fn)(int))
 {

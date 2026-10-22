@@ -1800,10 +1800,13 @@ usage(void)
  * read in the order given, the CDs, each its root's directory or its
  * image, a cue sheet or an ISO, read in the order given (CD_LBA, and
  * LBA/ with the movies and the voices), and the preferences, where
- * everything written goes. By default the game's is the current one,
- * the CD's the first game directory's parent, and the preferences
- * SDL's. The configuration file is read after them from the program's
- * directory (files.c). The input can be
+ * everything written goes, SDL's by default. Without -g the
+ * install the port starts in, the current directory's or the program's,
+ * gives the game's directories and its CD, -c's CDs in its CD's place
+ * (install.c), and with -g the CD is by default the first game
+ * directory's parent. The configuration file is read after them from
+ * the program's directory (files.c). A record and its replay leave the
+ * CD-ROM drives and the user's Saved Games out. The input can be
  * recorded (-r) or played from a record (-i), the screens shown summed
  * (-s), the nth, or the nth to the mth (every kth), written as lban.bmp
  * (-S), and the samples mixed (-w) and the music made (-m) written raw:
@@ -1817,7 +1820,7 @@ int
 main(int argc, char *argv[])
 {
 	char *game[Ngame], *cd[Ncd], *pref, *rec, *in, *sums, *e, cdbuf[1024], err[Nalert];
-	const char *base;
+	const char *base, *saved;
 	uint32_t n, m, k;
 	long dw, dh;
 	double hz;
@@ -1907,15 +1910,23 @@ main(int argc, char *argv[])
 			fatal("SDL_GetPrefPath: %s", SDL_GetError());
 	}
 	base = SDL_GetBasePath();
-	if (ngame == 0)
-		game[ngame++] = ".";
-	if (ncd == 0) {
-		if (strlen(game[0]) + 3 >= sizeof cdbuf)
-			fatal("%s: too long a path", game[0]);
-		snprintf(cdbuf, sizeof cdbuf, "%s/..", game[0]);
-		cd[ncd++] = cdbuf;
+	saved = NULL;
+	if (recorded)
+		setdrives(0);
+	else
+		saved = SDL_GetUserFolder(SDL_FOLDER_SAVEDGAMES);
+	if (ngame == 0) {
+		if (startin(pref, base, cd, ncd, saved) == NULL && findhost(".", "RESS.HQR", cdbuf, sizeof cdbuf) < 0)
+			fatal("no game found here. Copy the program into the game's folder, as GOG, Steam or the CD installs it, or name that folder with -g.");
+	} else {
+		if (ncd == 0) {
+			if (strlen(game[0]) + 3 >= sizeof cdbuf)
+				fatal("%s: too long a path", game[0]);
+			snprintf(cdbuf, sizeof cdbuf, "%s/..", game[0]);
+			cd[ncd++] = cdbuf;
+		}
+		setdirs(pref, game, ngame, cd, ncd);
 	}
-	setdirs(pref, game, ngame, cd, ncd);
 	if (base != NULL && setprogdir(base) < 0)
 		fatal("%s: too long a path", base);
 	if (prefready(err, sizeof err) < 0)

@@ -31,12 +31,13 @@
  * writes goes (its saves, the voice cache, lba.cfg's changes), then
  * from each bind at its directory or above it, in the order bound: the
  * game's directories at the top, one or more, the CD's directory of the
- * game, a copy of it or another version's install (bindpath), a file or
- * a text of the port's alone at its path (bindfile, bindtext), and last
- * the settings beside the program and the program's own text of them
- * (bindconfig). A path on D: is read from the CDs bound there in turn,
- * each a directory or a CD's image (cdimage.c). Each part of a path is
- * found whatever its case.
+ * game, a copy of it or another version's install (bindpath), what an
+ * install binds besides (install.c), a file or a text of the port's
+ * alone at its path (bindfile, bindtext), and last the settings beside
+ * the program and the program's own text of them (bindconfig). A path on
+ * D: is read from the CDs bound there in turn (bindcds), each a
+ * directory or a CD's image (cdimage.c). Each part of a path is found
+ * whatever its case.
  *
  * A file opened to write is held in memory and goes to the disk whole at
  * its close, as a job: its bytes written to a private name beside it,
@@ -59,7 +60,7 @@ enum
 	Nname = 256,	/* a name's, as find_t holds one */
 	Nfile = 32,	/* the files open at once */
 	Hbase = 5,	/* the first handle, DOS's first free one */
-	Nbind = Ngame + Ncd + 2,	/* -g's and -c's, then lba.cfg's file and text */
+	Nbind = Ngame + Ncd + Nrow + 3,	/* -g's and -c's, or an install's own, its saves' and -c's, then lba.cfg's file and text */
 	Maxfile = 64<<20,	/* a file of the preferences held in memory grows to this at most */
 	Tries = 20,	/* Windows: an open, rename or remove tried this often */
 	Pause = 50,	/* ms between two tries */
@@ -93,6 +94,7 @@ struct Bind
 	char	path[Npath];	/* with slashes, "" for the top */
 	char	dir[Npath];	/* the host's directory, image or file */
 	Image	*img;	/* dir's image, else NULL */
+	char	in[Npath];	/* the image's directory bound, "" for its root */
 	int	file;	/* dir a file bound alone, or text */
 	const char	*text;	/* the port's text bound alone, else NULL */
 };
@@ -1359,6 +1361,16 @@ setdirs(char *pref, char **game, int ngame, char **cd, int ncd)
 	for (i = 0; i < ngame; i++)
 		if (bindpath(0, "", game[i], err, sizeof err) < 0)
 			fatal("%s: %s", game[i], err);
+	bindcds(cd, ncd);
+}
+
+/* bindcds: the ncd CDs of cd, each a directory or a CD's image, bound in turn at the CD's drive's root. */
+void
+bindcds(char **cd, int ncd)
+{
+	char err[256];
+	int i;
+
 	for (i = 0; i < ncd; i++)
 		if (bindpath(1, "", cd[i], err, sizeof err) < 0)
 			fatal("%s: %s", cd[i], err);
@@ -1408,6 +1420,30 @@ bindpath(int cd, char *path, char *dir, char *err, int nerr)
 		b->img = imageopen(dir, err, nerr);
 		if (b->img == NULL)
 			return -1;
+	}
+	dirs.nbind++;
+	return 0;
+}
+
+/* bindimage binds the directory in of the CD's image at image at path, as bindpath binds a directory: 0, or -1 with the reason in err. */
+int
+bindimage(int cd, char *path, char *image, char *in, char *err, int nerr)
+{
+	Bind *b;
+
+	if ((b = newbind(cd, path, image, err, nerr)) == NULL)
+		return -1;
+	if (snprintf(b->in, sizeof b->in, "%s", in) >= (int)sizeof b->in) {
+		snprintf(err, nerr, "too long a path");
+		return -1;
+	}
+	b->img = imageopen(image, err, nerr);
+	if (b->img == NULL)
+		return -1;
+	if (!imagedir(b->img, b->in)) {
+		imageclose(b->img);
+		snprintf(err, nerr, "%s: no such directory", in);
+		return -1;
 	}
 	dirs.nbind++;
 	return 0;
@@ -1670,15 +1706,30 @@ below(const char *path, const char *rel)
 	return NULL;
 }
 
+/* The image's path of r, below b, a bind of an image's directory, into out: 0, or -1 where its n bytes cannot hold it. */
+static int
+imagepath(Bind *b, const char *r, char *out, int n)
+{
+	int k;
+
+	if (b->in[0] == '\0' || r[0] == '\0')
+		k = snprintf(out, n, "%s%s", b->in, r);
+	else
+		k = snprintf(out, n, "%s/%s", b->in, r);
+	return k >= 0 && k < n ? 0 : -1;
+}
+
 /* Whether rel, below the bind b, is a sound of its image (imagesound), where it lies into p: 0 if so. */
 static int
 soundat(Bind *b, const char *rel, Place *p)
 {
+	char in[Npath];
+
 	p->kind = Hsound;
 	p->img = b->img;
-	if (b->img == NULL)
+	if (b->img == NULL || imagepath(b, rel, in, sizeof in) < 0)
 		return -1;
-	return imagesound(b->img, (char*)rel, &p->track, &p->first, &p->frames);
+	return imagesound(b->img, in, &p->track, &p->first, &p->frames);
 }
 
 /* What the host has at p's path, a file and its size or a directory, into p: 0, or -1 for neither, errno saying why. */
@@ -1701,6 +1752,8 @@ hostplace(Place *p)
 static int
 fileat(Bind *b, const char *rel, Place *p)
 {
+	char in[Npath];
+
 	p->img = b->img;
 	if (b->text != NULL) {
 		p->kind = Hmem;
@@ -1714,11 +1767,13 @@ fileat(Bind *b, const char *rel, Place *p)
 	}
 	if (b->img == NULL)
 		return findhost(b->dir, rel, p->path, sizeof p->path) == 0 ? hostplace(p) : -1;
+	if (imagepath(b, rel, in, sizeof in) < 0)
+		return -1;
 	p->kind = Himage;
-	if (imagefile(b->img, (char*)rel, &p->start, &p->size) == 0)
+	if (imagefile(b->img, in, &p->start, &p->size) == 0)
 		return 0;
 	p->kind = Hdir;
-	return imagedir(b->img, (char*)rel) ? 0 : -1;
+	return imagedir(b->img, in) ? 0 : -1;
 }
 
 /* Where rel lies in the first bind, on the CD's drive with cd set, that holds it: 0 if found. */
@@ -2776,9 +2831,10 @@ scanbinds(Search *s, int cd, const char *rel)
 		}
 		if (b->file || (r = below(b->path, rel)) == NULL)
 			continue;
-		if (b->img != NULL)
-			imagelist(b->img, (char*)r, imagefound, s);
-		else if (findhost(b->dir, r, path, sizeof path) == 0)
+		if (b->img != NULL) {
+			if (imagepath(b, r, path, sizeof path) == 0)
+				imagelist(b->img, path, imagefound, s);
+		} else if (findhost(b->dir, r, path, sizeof path) == 0)
 			scan(s, path);
 	}
 }

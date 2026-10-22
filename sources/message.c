@@ -342,6 +342,8 @@ void	ReadLanguage()
 	if( string )	FindLanguage( string, &Language ) ;
 
 #ifdef	CDROM
+	/* FEATURE: the disk version reads the texts' language alone. Taken from the floppy release. */
+	if( FlagDiskVersion )	return ;
 	string = Def_ReadString( PathConfigFile, "LanguageCD" ) ;
 	if( string )	FlagSpeak = FindLanguage( string, &LanguageCD ) ;
 
@@ -371,7 +373,8 @@ void	WriteLanguage()
 	 * voices lba.cfg names, as the CD's own LBA.CFG names English.
 	 * LanguageCD is written while a wave driver is set.
 	 */
-	if( Wave_Driver_Enable )
+	/* FEATURE: the disk version, its dialogues in text alone, leaves LanguageCD as it is. Taken from the floppy release. */
+	if( Wave_Driver_Enable AND (!FlagDiskVersion) )
 	{
 		if( FlagSpeak )	Def_WriteString( PathConfigFile, "LanguageCD", TabLanguageClassic[LanguageCD] ) ;
 		else		Def_WriteString( PathConfigFile, "LanguageCD", "None" ) ;
@@ -1750,6 +1753,72 @@ void    CloseDial()
 {
 	FlagRunningDial = FALSE ;
 }
+#ifndef	DOS
+/*
+ * FEATURE: the disk version's Dial and MyDial, the texts alone, which
+ * the floppy release plays: this file's own with CDROM undefined.
+ * Taken from the floppy release.
+ */
+static	void	DialDisk( LONG text )
+{
+	LONG    ret     ;
+
+	MemoClip()      ;
+	UnSetClip()     ;
+
+	CopyScreen( Log, Screen )       ;
+
+	OpenDial( text );
+
+	while(TRUE)
+	{
+		ret = NextDialCar()     ;
+		/*
+		 * FEATURE: the pad's keys the menus' (SetInputContext) once the
+		 * keys, Fire and Joy are let go, and Escape or with GamePad the
+		 * Menus input (TestKeyEsc) the abort, as the CD's Dial takes
+		 * them. Taken from the Classic 3.2.3.
+		 */
+		if( (KeyVk == 0) AND (Fire == 0) AND (Joy == 0) )	SetInputContext( 1 ) ;
+		if ( ret == 2 ) /*      Attente de Touche       */
+		{
+			while(!(( !Key ) AND ( !Fire ) AND ( !Joy )))	idle() ;
+			if ( TestKeyEsc() )     break   		;
+			while(( !Key ) AND ( !Fire ) AND ( !Joy ))	idle() ;
+		}
+
+		if (( ret == 0 ) OR ( TestKeyEsc() )) break ;
+	}
+	CloseDial()     ;
+	if( ret == 0 )
+	{
+		while(!(( !Key ) AND ( !Fire ) AND ( !Joy ))) idle() ;
+
+		while(( !Key ) AND ( !Fire ) AND ( !Joy )) idle() ;
+	}
+	RestoreClip()   ;
+	SetInputContext( 0 ) ;
+}
+
+static	void	MyDialDisk( WORD nummess )
+{
+	WORD	dialstat = 1 ;
+
+	OpenDial( nummess ) ;
+
+	while( dialstat )
+	{
+		dialstat = NextDialCar() ;
+		if( dialstat == 2 )		// encore 1 page
+		{
+			while( Key OR Fire OR Joy ) idle() ;
+			while( !Key AND !Fire AND !Joy ) idle() ;
+		}
+	}
+
+	CloseDial() ;
+}
+#endif
 #ifdef	CDROM
 /*-------------------------------------------------------------------------*/
 //  			     D I A L    C D R O M
@@ -1762,6 +1831,12 @@ void    Dial( LONG text )
 #ifndef	DOS
 	/* FEATURE: the behaviour's name taken off, as the Classic's Dial takes it off. Taken from the Classic 3.2.3. */
 	ClearIncrustComportement() ;
+	/* FEATURE: the disk version's dialogue, its text alone. Taken from the floppy release. */
+	if( FlagDiskVersion )
+	{
+		DialDisk( text ) ;
+		return ;
+	}
 #endif
 
 	MemoClip()      ;
@@ -1845,6 +1920,12 @@ void	MyDial( WORD nummess )	// attends une touche si autre page sinon continue
 #ifndef	DOS
 	/* FEATURE: the behaviour's name taken off, as the Classic's MyDial takes it off (TLBA1C.exe 0x41b581). Taken from the Classic 3.2.3. */
 	ClearIncrustComportement() ;
+	/* FEATURE: the disk version's dialogue, its text alone. Taken from the floppy release. */
+	if( FlagDiskVersion )
+	{
+		MyDialDisk( nummess ) ;
+		return ;
+	}
 #endif
 	if ( FlagSpeak )	Speak(nummess)	;
 

@@ -110,6 +110,7 @@ PORT=\
 	sys/music.o\
 	sys/stream.o\
 	sys/cdimage.o\
+	sys/install.o\
 	sys/input.o\
 	sys/syskeys.o\
 	sys/shot.o\
@@ -139,6 +140,7 @@ TESTS=\
 	syskeystest\
 	widetest\
 	clocktest\
+	installtest\
 	cdimagetest\
 	dectest\
 	badfiles\
@@ -216,6 +218,17 @@ WIDETEST=\
 CLOCKTEST=\
 	test/clocktest.o\
 	sys/timer.o\
+
+# installtest: the install the port finds where it starts, and the
+# game's files through its binds.
+INSTALLTEST=\
+	test/installtest.o\
+	sys/install.o\
+	sys/files.o\
+	sys/compat.o\
+	sys/cdimage.o\
+	sys/decode.o\
+	sys/lbacfg.o\
 
 # cdimagetest: a CD's image read as the CD.
 CDIMAGETEST=\
@@ -350,6 +363,9 @@ $(O)/widetest$(EXE): $(addprefix $(O)/,$(WIDETEST)) $(MANIFEST)
 
 $(O)/clocktest$(EXE): $(addprefix $(O)/,$(CLOCKTEST)) $(MANIFEST)
 	$(LINK)
+
+$(O)/installtest$(EXE): $(addprefix $(O)/,$(INSTALLTEST) $(DECODE)) $(MANIFEST)
+	$(LINK) -lm
 
 $(O)/cdimagetest$(EXE): $(addprefix $(O)/,$(CDIMAGETEST) $(DECODE)) $(MANIFEST)
 	$(LINK) -lm

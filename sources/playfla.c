@@ -683,6 +683,7 @@ WORD	SearchFla( UBYTE *name_anim, UBYTE *ptrtxt, LONG maxsize, UBYTE *ptrlist )
 
 /*──────────────────────────────────────────────────────────────────────────*/
 
+#ifdef	DOS
 // les images comme LBA.EXE les montre (0x25e80)
 void	PlayDiskFla( UBYTE *name_anim )
 {
@@ -754,6 +755,99 @@ void	PlayDiskFla( UBYTE *name_anim )
 	Flip() ;
 	HQM_Free( ptrtxt ) ;
 }
+#else
+/*
+ * FEATURE: the floppy release's stills of a movie, as its PlayDiskFla
+ * (0x245bc) shows them: the movie's line of RESS.HQR's list, then each
+ * still of fla_gif.hqr through the GIF reader, or the introduction's
+ * second picture (202), 4 s each. Taken from the floppy release.
+ */
+void	PlayDiskFla( UBYTE *name_anim )
+{
+	UBYTE	*ptrtxt ;
+	UBYTE	string[256] ;
+	LONG	size,n, nb, timer ;
+	UBYTE	listindex[20] ;
+
+	size = HQRM_Load( PATH_RESSOURCE"ress.hqr", RESS_FLA_PCX, &ptrtxt ) ;
+	CHECK_MEMORY
+	if( !ptrtxt )
+	{
+		Message( "Not Enough Memory for fla_gif list", TRUE ) ;
+		return ;
+	}
+	strcpy( string, name_anim ) ;
+	CutPoint( string ) ;
+
+	nb = SearchFla( string, ptrtxt, size, listindex ) ;
+
+	if( !nb ) return ;
+
+	for( n=0; n<nb; n++ )
+	{
+		switch( listindex[n] )
+		{
+		case 202:
+			Load_HQR( PATH_RESSOURCE"ress.hqr", Screen, RESS_INTRO_2_PCR ) ;
+			windowpicture( Screen ) ;
+			CopyScreen( Screen, Log ) ;
+			Load_HQR( PATH_RESSOURCE"ress.hqr", PalettePcx, RESS_INTRO_2_PAL ) ;
+			break ;
+
+		default:
+			{
+				LONG		handle ;
+				UWORD		nbbloc ;
+				ULONG		buffer ;
+				ULONG		seekindex ;
+				T_HEADER	header ;
+
+				// entete hqr
+				handle = OpenRead( PATH_RESSOURCE"fla_gif.hqr" ) ;
+				if( !handle )	break ;
+				Read( handle, &buffer, 4L ) ;
+				nbbloc = (UWORD)(buffer / 4L) ;
+				if( listindex[n] >= nbbloc )
+				{
+					Close( handle ) ;
+					break ;
+				}
+				Seek( handle, listindex[n] * 4L, SEEK_START ) ;
+				Read( handle, &seekindex, 4L ) ;
+				Seek( handle, seekindex, SEEK_START ) ;
+				Read( handle, &header, sizeof( header ) ) ;
+				// methode de compression: stored
+
+				// lit un gif normal
+				Read_Gif( handle, Log, PalettePcx, BufSpeak ) ;
+				windowpicture( Log ) ;
+
+				Close( handle ) ;
+			}
+			break;
+		}
+		Flip() ;
+		FadeToPal( PalettePcx ) ;
+
+		timer = TimerRef + 4 * 50 ;
+		/* FEATURE: TestKeyEsc, Escape or with GamePad the Classic's Menus input. Taken from the Classic 3.2.3. */
+		while( TimerRef < timer )
+		{
+			if( TestKeyEsc() ) break ;
+			idle() ;
+		}
+
+		if( TestKeyEsc() ) break ;
+
+		FadeToBlack( PalettePcx ) ;
+	}
+
+	SetBlackPal() ;
+	Cls() ;
+	Flip() ;
+	HQM_Free( ptrtxt ) ;
+}
+#endif
 
 /*──────────────────────────────────────────────────────────────────────────*/
 

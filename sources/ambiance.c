@@ -782,6 +782,10 @@ void	PlayMusic( WORD num )
 	if( num == -1 )
 	{
 #ifdef	CDROM
+#ifndef	DOS
+		/* FEATURE: the disk version leaves the CD's music aside. Taken from the floppy release. */
+		if( !FlagDiskVersion )
+#endif
 		StopMusicCD() ;
 #endif
 		StopMusicMidi() ;
@@ -791,6 +795,15 @@ void	PlayMusic( WORD num )
 #ifdef	CDROM
 
 #ifndef	DOS
+	/*
+	 * FEATURE: the disk version plays every tune from the XMIDI. Taken
+	 * from the floppy release.
+	 */
+	if( FlagDiskVersion )
+	{
+		PlayMidiFile( num ) ;
+		return ;
+	}
 	/*
 	 * FEATURE: with MusicTracks: Classic tunes 1 to 9 play from the CD's
 	 * stream whatever reads the voices, as the Classic's PlayMusic
@@ -884,6 +897,10 @@ void	PlayMidiFile( WORD num )
 #endif
 
 #ifdef	CDROM
+#ifndef	DOS
+	/* FEATURE: the disk version leaves the CD's music aside. Taken from the floppy release. */
+	if( !FlagDiskVersion )
+#endif
 	StopMusicCD() ;
 #endif
 
@@ -1094,16 +1111,20 @@ void	PauseMusic( void )
 	SaveTimer() ;
 
 #ifdef	CDROM
-	PausedMusicCD = GetMusicCD() ;
-	/*
-	 * FEATURE: with MusicTracks: Classic the track's end is the clock's
-	 * in ms, as the Classic's PlayCdTrack counts it. Taken from the
-	 * Classic 3.2.3. Its stream is set aside (PauseCD), the port's own.
-	 */
-	if( MusicTracks == TRACKS_CLASSIC )	PausedTimeCD = EndMusicCD - timegettime() ;
-	else					PausedTimeCD = EndMusicCD - TimerSystem ;
-	PauseCD() ;
-	CurrentMusicCD = -1 ;
+	/* FEATURE: the disk version leaves the CD's music aside. Taken from the floppy release. */
+	if( !FlagDiskVersion )
+	{
+		PausedMusicCD = GetMusicCD() ;
+		/*
+		 * FEATURE: with MusicTracks: Classic the track's end is the clock's
+		 * in ms, as the Classic's PlayCdTrack counts it. Taken from the
+		 * Classic 3.2.3. Its stream is set aside (PauseCD), the port's own.
+		 */
+		if( MusicTracks == TRACKS_CLASSIC )	PausedTimeCD = EndMusicCD - timegettime() ;
+		else					PausedTimeCD = EndMusicCD - TimerSystem ;
+		PauseCD() ;
+		CurrentMusicCD = -1 ;
+	}
 #endif
 	PausedXmi = NumXmi ;
 	StoppedXmi = FALSE ;
@@ -1119,20 +1140,24 @@ void	ResumeMusic( void )
 	SaveTimer() ;
 
 #ifdef	CDROM
-	StopMusicCD() ;		// la musique du menu
-
-	ResumeCD() ;
-	if( PausedMusicCD != -1 )
+	/* FEATURE: the disk version leaves the CD's music aside. Taken from the floppy release. */
+	if( !FlagDiskVersion )
 	{
-		CurrentMusicCD = PausedMusicCD ;
-		/*
-		 * FEATURE: with MusicTracks: Classic the track's end is the
-		 * clock's in ms again. Taken from the Classic 3.2.3.
-		 */
-		if( MusicTracks == TRACKS_CLASSIC )	EndMusicCD = timegettime() + PausedTimeCD ;
-		else					EndMusicCD = TimerSystem + PausedTimeCD ;
+		StopMusicCD() ;		// la musique du menu
+
+		ResumeCD() ;
+		if( PausedMusicCD != -1 )
+		{
+			CurrentMusicCD = PausedMusicCD ;
+			/*
+			 * FEATURE: with MusicTracks: Classic the track's end is the
+			 * clock's in ms again. Taken from the Classic 3.2.3.
+			 */
+			if( MusicTracks == TRACKS_CLASSIC )	EndMusicCD = timegettime() + PausedTimeCD ;
+			else					EndMusicCD = TimerSystem + PausedTimeCD ;
+		}
+		PausedMusicCD = -1 ;
 	}
-	PausedMusicCD = -1 ;
 #endif
 	ResumeMidi() ;
 	if( PausedXmi != -1 )

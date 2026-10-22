@@ -198,3 +198,27 @@ printf 'x' > samples/FLASAMP.HQR
 start "$what" 0 'HQR Inventory' . pref -g game -g samples -c cd
 same "$what"
 
+# empty file: an HQR file of one entry, stored and empty: its offset, then
+# its header's sizes and method
+empty() {
+	printf '\004\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$1"
+}
+
+# started without -g or -c, as a player starts it from an install's
+# folder, the files it is known by there: the Classic's, then the
+# Enhanced Edition's
+what="in the Classic's folder"
+mkdir -p classic/Common/Fla classic/CommonClassic
+empty classic/Common/RESS.HQR
+empty classic/CommonClassic/TEXT.HQR
+printf 'x' > classic/Common/Fla/FLASAMP.HQR
+start "$what" 0 'HQR Inventory' classic pref
+grep -q '^lba: the Classic in ' out || fail "$what: it is not taken for the Classic"
+same "$what"
+what="in the Enhanced Edition's folder"
+mkdir -p ee/resources/LBA_FILES/HQR
+empty ee/resources/LBA_FILES/HQR/RESS.HQR
+printf 'x' > ee/resources/LBA_FILES/HQR/FLASAMP.HQR
+start "$what" 0 'HQR Inventory' ee pref
+grep -q '^lba: the Enhanced Edition in ' out || fail "$what: it is not taken for it"
+same "$what"

@@ -18,14 +18,15 @@
 # (filestest), a CD's image read on images of the test's own
 # (cdimagetest), a music file sought on files of the test's own
 # (dectest), the files of those two damaged (badfiles), the XMIDI's bank
-# and tunes, whole and damaged (miditest), sys/sdl.c on SDL's offscreen
-# video and its virtual gamepads (sdltest), and SDL's renderers' scale
-# modes, Linux's software renderer on SDL's dummy video (scaletest). A
-# Windows build's tests (NAME.exe) run natively under Git Bash or MSYS2,
-# and on Linux under tools/winerun, which starts this script again in
-# its Wine prefix on the project's Xephyr. The paths given to a test are
-# relative to the root, which a Windows test reads as they are, natively
-# and under Wine.
+# and tunes, whole and damaged (miditest), the installs the port finds
+# on test/trees (installtest), sys/sdl.c on SDL's offscreen video and
+# its virtual gamepads (sdltest), and SDL's renderers' scale modes,
+# Linux's software renderer on SDL's dummy video (scaletest). A Windows
+# build's tests (NAME.exe) run natively under Git Bash or MSYS2, and on
+# Linux under tools/winerun, which starts this script again in its Wine
+# prefix on the project's Xephyr. The paths given to a test are relative
+# to the root, which a Windows test reads as they are, natively and
+# under Wine.
 
 set -Eeuo pipefail
 
@@ -45,6 +46,7 @@ tests=(
 	'dectest DIR'
 	'badfiles DIR RUN/cdimagetest RUN/dectest'
 	'miditest DIR'
+	'installtest DIR test/trees'
 	'sdltest -p DIR'
 	'scaletest'
 )
