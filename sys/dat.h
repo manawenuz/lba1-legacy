@@ -48,6 +48,10 @@ enum
 /* sys/lba.cfg's bytes and a 0, made by the Makefile: the program's own text of lba.cfg (sys.c) */
 extern uint8_t	lbacfg[];
 
+/* sys/icon/lba.bmp's nlbabmp bytes and a 0, made by the Makefile: the window's icon (sdl.c) */
+extern uint8_t	lbabmp[];
+extern uint32_t	nlbabmp;
+
 /* an MP3 or Ogg Vorbis file's decoder (decode.c) */
 typedef struct Decoder Decoder;
 

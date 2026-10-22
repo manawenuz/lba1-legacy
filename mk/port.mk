@@ -3,9 +3,10 @@
 # CARRIED, its assembly in their translations) and sys/'s, which stand
 # for DOS, the PC and the CD's drivers on SDL3. The new C compiles with
 # every warning an error, the old with sys/compat.h read first and its
-# warnings off. Each Windows program links sys/lba.manifest, through
-# sys/lba.rc, which makes its code page UTF-8, the code page of the
-# paths SDL gives.
+# warnings off. Each Windows program links sys/lba.manifest, which makes
+# its code page UTF-8, the code page of the paths SDL gives: lba.exe
+# through sys/lba.rc, with its icon and its version information, the
+# others through sys/manifest.rc.
 
 # The compiler's command. gcc and clang take the processor as a flag on
 # Linux, which a compiler for another refuses, and for 386 64-bit files
@@ -65,20 +66,23 @@ LD_linux=-Wl,-rpath,'$$ORIGIN'
 LD_windows=-Wl,--no-insert-timestamp
 LD=$(LD_$(OS)) $(LD_$(OS)_$(ARCH))
 
-# A Windows program ends in .exe and links sys/lba.rc's resource, lba.exe
-# as a windowed program (-mwindows), and SDL3.dll lies beside them.
+# A Windows program ends in .exe. lba.exe links as a windowed program
+# (-mwindows) with its resources, the console programs with the manifest
+# alone, and SDL3.dll lies beside them.
 EXE_windows=.exe
 EXE=$(EXE_$(OS))
 GUI_windows=-mwindows
 RES_windows=$(O)/sys/lba.res.o
-MANIFEST=$(RES_$(OS))
+MANIFEST_windows=$(O)/sys/manifest.res.o
+MANIFEST=$(MANIFEST_$(OS))
 DLL_windows=$(O)/SDL3.dll
 
 # sys/'s files: PORT the layer on SDL3, sdl.c the one that reads SDL's.
 # Nuked OPL3 (sys/nuked) and the MP3 and Ogg Vorbis decoders, dr_mp3
 # (sys/drlibs) and stb_vorbis (sys/stb), build as published, their
 # warnings off, dr_mp3.h as its implementation. ARRAYS hold
-# sys/lba.cfg's text, the program's own, made into C at the build.
+# sys/lba.cfg's text, the program's own, and sys/icon/lba.bmp's bytes,
+# the window's icon, made into C at the build.
 PORT=\
 	sys/awe.o\
 	sys/awedata.o\
@@ -124,6 +128,7 @@ DECODE=\
 
 ARRAYS=\
 	sys/lbacfg.o\
+	sys/lbabmp.o\
 
 # The program's objects, the game's in their link order, and NEWOFILES,
 # those of the new C, the tests and the tools.
@@ -272,6 +277,7 @@ SCALETEST=\
 SDLTEST=\
 	test/sdltest.o\
 	sys/sdl.o\
+	sys/lbabmp.o\
 
 # pcm: a music file decoded as the port decodes it.
 PCM=\
@@ -322,13 +328,16 @@ SDLLICENCE_linux=$(SDLSO)/LICENSE.txt
 SDLSTAMP_windows=$(DLL_windows) $(SDL_OK)
 SDLSTAMP_linux=$(SDLSO_OK)
 $(D)/lba$(EXE): $(O)/lba$(EXE) $(O)/lbasave$(EXE) $(O)/lba.cfg $(SDLSTAMP_$(OS)) README.md LICENSE\
-	sys/nuked/LICENSE sys/drlibs/LICENSE sys/stb/LICENSE lib386/lib_midi/ail32/license
+	sys/nuked/LICENSE sys/drlibs/LICENSE sys/stb/LICENSE lib386/lib_midi/ail32/license sys/icon/LICENSE\
+	sys/icon/README.md
 	rm -rf $(D) && mkdir -p $(D)
 	cp $(O)/lbasave$(EXE) $(O)/lba.cfg $(SDLLIB_$(OS)) README.md LICENSE $(D)/
 	cp sys/nuked/LICENSE $(D)/LICENSE.nuked
 	cp sys/drlibs/LICENSE $(D)/LICENSE.drlibs
 	cp sys/stb/LICENSE $(D)/LICENSE.stb
 	cp lib386/lib_midi/ail32/license $(D)/LICENSE.ail32
+	cp sys/icon/LICENSE $(D)/LICENSE.icon
+	cp sys/icon/README.md $(D)/README.icon.md
 	cp $(SDLLICENCE_$(OS)) $(D)/LICENSE.SDL3
 	cp $(O)/lba$(EXE) $@
 
@@ -418,8 +427,11 @@ $(addprefix $(O)/,$(OPL3) sys/stb/stb_vorbis.o): $(O)/%.o: %.c
 	@mkdir -p $(@D)
 	$(COMPILE) $(CFLAGS) -w -DSTB_VORBIS_NO_COMMENTS -DNDEBUG -c -o $@ $<
 
-# sys/lba.cfg's bytes as a C array, lbacfg (sys/dat.h), a 0 after them.
+# sys/lba.cfg's and sys/icon/lba.bmp's bytes as C arrays, lbacfg and
+# lbabmp (sys/dat.h), a 0 after their bytes.
 $(O)/sys/lbacfg.c: sys/lba.cfg
+$(O)/sys/lbabmp.c: sys/icon/lba.bmp
+$(O)/sys/lbacfg.c $(O)/sys/lbabmp.c:
 	@mkdir -p $(@D)
 	od -An -v -tx1 $< >$@.od
 	{ echo '#include <stdint.h>' &&\
@@ -447,7 +459,10 @@ $(O)/test/sdltest.o $(O)/test/scaletest.o: $(O)/test/%.o: test/%.c $(SDLDEP_$(OS
 	@mkdir -p $(@D)
 	$(COMPILE) $(CFLAGS) $(NEWFLAGS) $(SDLCFLAGS) -c -o $@ $<
 
-# The Windows programs' resource, sys/lba.rc: the manifest.
+# The Windows programs' resources: lba.exe's (sys/lba.rc) the manifest,
+# the icon and the version information, the others' (sys/manifest.rc)
+# the manifest alone.
+$(O)/sys/lba.res.o: sys/icon/lba.ico
 $(O)/sys/%.res.o: sys/%.rc sys/lba.manifest
 	@mkdir -p $(@D)
 	$(CROSS)windres -O coff -o $@ $<
