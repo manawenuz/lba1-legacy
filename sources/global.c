@@ -34,6 +34,9 @@ UBYTE	String[256] ;
 WORD	Value ;
 
 LONG	SampleVolume, MusicVolume, CDVolume, LineVolume, MasterVolume ;
+#ifndef	DOS
+LONG	VoiceVolume = 255 ;	// FEATURE: lba.cfg's VoiceVolume, the voices' volume, 0 to 255. Taken from the Classic 3.2.3.
+#endif
 
 WORD	SamplesEnable = FALSE ;
 

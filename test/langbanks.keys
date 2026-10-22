@@ -1,0 +1,31 @@
+# The language page on damaged voice banks (fixtures/langbanks: sound's
+# lba.cfg, and a VOX holding the bank of the page's test voice in each
+# language). French's voice ends in the middle of a copy of its packed
+# data, German's bank halfway through the voice, and English's voice has
+# no bytes, where LBA.EXE unpacks on through memory, plays what memory
+# held, and plays the voice before again. The page steps the voices
+# through the three and None, each passed in silence.
+
+hold 0.05
+sleep 40
+shot menu
+key Down Down Return
+sleep 3
+key Down Down Down Down Return
+sleep 3
+shot page
+key Down Down Right
+sleep 6
+shot voicefr
+key Right
+sleep 6
+shot voicede
+key Right
+sleep 3
+shot voicenone
+key Right
+sleep 6
+shot voiceen
+key Up Up Return
+sleep 3
+shot options

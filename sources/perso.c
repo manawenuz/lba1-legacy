@@ -490,6 +490,16 @@ startloop:
 			OptionsMenu() ;
 
 			FlagSpeak = memoflagspeak ;
+#ifndef	DOS
+			/*
+			 * FIXED: the Classic puts back the voices' state it held
+			 * off around its options, so that voices turned off on
+			 * its language page speak on, in English, and voices
+			 * turned on stay silent, until the next start. The
+			 * voices are read again as the page wrote them.
+			 */
+			ReadLanguage() ;
+#endif
 			InitDial( START_FILE_ISLAND+Island )	;
 
 			// rustine scenarique pour twinsun cafe et credits
@@ -1184,6 +1194,19 @@ void	ReadVolumeSettings()
 		GameVolumeMenu[4+i*2+1]	= 13 ;
 		i++;
 	}
+#ifndef	DOS
+	/*
+	 * FEATURE: the voices' volume before the master's while the voices
+	 * play, their samples the wave driver's. Taken from the Classic
+	 * 3.2.3.
+	 */
+	if (Wave_Driver_Enable)
+	{
+		GameVolumeMenu[4+i*2]	= 11 ;
+		GameVolumeMenu[4+i*2+1]	= 0x1004 ;
+		i++;
+	}
+#endif
 	if (BMaster)
 	{
 		GameVolumeMenu[4+i*2]	= 5  ;
@@ -1210,6 +1233,15 @@ void	ReadVolumeSettings()
 	Def_ReadValue2( PathConfigFile, "CDVolume", &CDVolume ) ;
 	Def_ReadValue2( PathConfigFile, "LineVolume", &LineVolume ) ;
 	Def_ReadValue2( PathConfigFile, "MasterVolume", &MasterVolume ) ;
+#ifndef	DOS
+	/*
+	 * FEATURE: the voices' volume, 255 while the file leaves it out,
+	 * kept within 0 to 255. Taken from the Classic 3.2.3.
+	 */
+	Def_ReadValue2( PathConfigFile, "VoiceVolume", &VoiceVolume ) ;
+	if( VoiceVolume < 0 )	VoiceVolume = 0 ;
+	if( VoiceVolume > 255 )	VoiceVolume = 255 ;
+#endif
 
 
 //	Reset the mixer to correct values
@@ -1236,6 +1268,9 @@ void	WriteVolumeSettings()
 	Def_WriteValue( PathConfigFile, "CDVolume", CDVolume ) ;
 	Def_WriteValue( PathConfigFile, "LineVolume", LineVolume ) ;
 	Def_WriteValue( PathConfigFile, "MasterVolume", MasterVolume ) ;
+#ifndef	DOS
+	Def_WriteValue( PathConfigFile, "VoiceVolume", VoiceVolume ) ;	// FEATURE: the voices' volume. Taken from the Classic 3.2.3.
+#endif
 }
 
 /*──────────────────────────────────────────────────────────────────────────*/
