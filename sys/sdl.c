@@ -1200,8 +1200,8 @@ sdlsleep(uint64_t ns)
 	SDL_DelayNS(ns);
 }
 
-/* The DAC's 256 colours at pal as XRGB8888, their 6 bits widened to 8 as DOSBox shows them. */
-static void
+/* dacrgb: the DAC's 256 colours at pal as XRGB8888, their 6 bits widened to 8 as DOSBox shows them */
+void
 dacrgb(uint32_t *pal)
 {
 	uint32_t c, v;

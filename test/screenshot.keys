@@ -1,0 +1,45 @@
+# F9's screenshots (fixtures/shots: outside's save and a
+# Screenshot/LBA00041.BMP, -k 'WideScreen: ON' and -k 'GamePad: ON',
+# recorded with -D 1920x1080): LBA00042.BMP the main menu in 640x480 of
+# the screen's 852, LBA00043.BMP the scene at its full width and
+# LBA00044.BMP F5's zoom, 320x200. Then the keys' page gives F9 to
+# Talk/Search, neither whose press there nor the next takes a picture.
+
+hold 0.1
+sleep 40
+key F9
+sleep 1
+key Down Return
+sleep 3
+key Return
+sleep 12
+key F9
+sleep 1
+shot scene
+key F5
+sleep 3
+key F9
+sleep 1
+shot zoom
+key F5
+sleep 3
+key Escape
+sleep 3
+key Down Down Down Down Return
+sleep 3
+shot options
+key Down Down Down Down Down Return
+sleep 3
+key Down Return
+sleep 3
+key Down Down Down Down Down Down Down Down Down
+sleep 1
+shot keys
+key Return
+sleep 2
+key F9
+sleep 2
+shot bound
+key F9
+sleep 2
+shot after

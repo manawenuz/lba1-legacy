@@ -13,12 +13,12 @@
 # dir (else empty), and keeps in $LBATMP/e2e the input (name.in), the
 # sums of the screens shown and of the sound played (name.sums), the
 # preferences it started from (name.pref) and the files it left there
-# (name.out: its saves, *.LBA, and lba.cfg). Those sums and files are
-# the reference: replayed, the input must show the same screens, play
-# the same sound and leave the same bytes, whatever the build or the
-# system. With -k the preferences hold lba.cfg, dir's, else the first
-# game directory's, each key of -k set in it: the lines the game's
-# reader reads as the key dropped, and the key's line added last.
+# (name.out: its saves, *.LBA, lba.cfg and Screenshot). Those sums and
+# files are the reference: replayed, the input must show the same
+# screens, play the same sound and leave the same bytes, whatever the
+# build or the system. With -k the preferences hold lba.cfg, dir's, else
+# the first game directory's, each key of -k set in it: the lines the
+# game's reader reads as the key dropped, and the key's line added last.
 #
 # check replays each record (all by default) on exe, as fast as it goes,
 # and compares its sums with the reference, then the files it left:
@@ -260,9 +260,10 @@ setkey() {
 }
 
 # outfiles dir: the files a run leaves in dir that a record keeps, its
-# saves and its lba.cfg, a line each, relative to dir
+# saves, its lba.cfg and its screenshots, a line each, relative to dir
 outfiles() {
-	(cd -- "$1" && find . -maxdepth 1 -type f \( -iname '*.lba' -o -iname 'lba.cfg' \) | LC_ALL=C sort)
+	(cd -- "$1" && find . -maxdepth 2 -type f \( -ipath './screenshot/*' -o ! -path './*/*' \
+		\( -iname '*.lba' -o -iname 'lba.cfg' \) \) | LC_ALL=C sort)
 }
 
 # left dir out: the files a run left in dir that a record keeps, copied

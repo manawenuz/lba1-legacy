@@ -207,16 +207,19 @@ playing(void)
  * whole display and a window and writes LbaWinFullScreen at once
  * (WriteFullScreen), the key going to the game too, as LbaWin's
  * KeyboardMessage (0x402b00) calls ToggleCooperativeLevel (0x404d50) at
- * the release of F12, and of F10, the Menus input here. Taken from
- * LbaWin 0.8.1.
+ * the release of F12, and of F10, the Menus input here, and its F9,
+ * whose release takes a screenshot (TakeScreenShot). Taken from LbaWin
+ * 0.8.1.
  */
 static void
 keyboard(int c, int vk)
 {
 	enum {
-		F12up = 0xD8,	/* the keyboard's codes: F12 released */
+		F9up = 0xC3,	/* the keyboard's codes: F9 released */
+		F12up = 0xD8,	/* F12 */
 		Extended = 0xE0,	/* an extended key's first */
-		VkF12 = 0x7B,	/* F12's virtual key */
+		VkF9 = 0x78,	/* their virtual keys */
+		VkF12 = 0x7B,
 	};
 	static int ext;	/* the byte before c an E0 */
 
@@ -227,6 +230,8 @@ keyboard(int c, int vk)
 	 */
 	if (c == F12up && !ext && !keybound(VkF12))
 		WriteFullScreen();
+	if (c == F9up && !ext && !keybound(VkF9))
+		TakeScreenShot();
 	ext = c == Extended;
 	if (altf4(c))
 		return;

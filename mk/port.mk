@@ -106,6 +106,7 @@ PORT=\
 	sys/cdimage.o\
 	sys/input.o\
 	sys/syskeys.o\
+	sys/shot.o\
 
 OPL3=\
 	sys/nuked/opl3.o\

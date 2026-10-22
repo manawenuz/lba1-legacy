@@ -82,6 +82,9 @@ void	writewide(void*);
 void	WriteFullScreen(void);
 void	PalMulti(int16_t, int16_t, uint8_t*);
 
+/* shot.c */
+void	TakeScreenShot(void);
+
 /* modes.c */
 int	readmode(char*, char*, char**);
 int	readswitch(char*, char*, int);
@@ -96,6 +99,7 @@ NORETURN void	portexit(int);
 uint64_t	sdlnanos(void);
 void	sdlsleep(uint64_t);
 void	sdlshow(void);
+void	dacrgb(uint32_t*);
 void	sdldesktop(int*, int*);
 void	sdldisplay(void);
 void	setdisplay(int, int);
