@@ -41,7 +41,8 @@ port replaying a new game cut at the introduction's text, -S over the
 movie's screens (those of 320x200, its frames 71 or 86 ms apart), and
 LBA.EXE in DOSBox (tools/dosrun under tools/xkeys) shot every quarter
 of a second from the same point. test/sweep runs it on every scene, a
-lower share asked where the actors need not stand alike.
+lower share asked where the actors need not stand alike, and
+test/lbasave on LbaWin's and the Classic's screens, with -t and -l.
 """
 import re
 import struct
