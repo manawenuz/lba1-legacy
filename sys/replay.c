@@ -154,6 +154,30 @@ playing(void)
 	return play != NULL;
 }
 
+/*
+ * A byte from the keyboard to the game.
+ *
+ * FEATURE: LbaWin's F12, whose release switches the screen between the
+ * whole display and a window and writes LbaWinFullScreen at once
+ * (WriteFullScreen), the key going to the game too, as LbaWin's
+ * KeyboardMessage (0x402b00) calls ToggleCooperativeLevel (0x404d50)
+ * there. Taken from LbaWin 0.8.1.
+ */
+static void
+keyboard(int c)
+{
+	enum {
+		F12up = 0xD8,	/* the keyboard's codes: F12 released */
+		Extended = 0xE0,	/* an extended key's first */
+	};
+	static int ext;	/* the byte before c an E0 */
+
+	if (c == F12up && !ext)
+		WriteFullScreen();
+	ext = c == Extended;
+	xtcode(c);
+}
+
 /* A byte from the keyboard: the system's, unless playing a record. */
 void
 keyin(int c)
@@ -162,7 +186,7 @@ keyin(int c)
 		return;
 	if (rec != NULL)
 		fprintf(rec, "%" PRIu64 " k %x\n", pumps(), (unsigned)c);
-	xtcode(c);
+	keyboard(c);
 }
 
 void
@@ -182,7 +206,7 @@ replay(uint64_t pump)
 	while (play != NULL && due <= pump) {
 		switch (duekind) {
 		case 'k':
-			xtcode((int)dueval);
+			keyboard((int)dueval);
 			break;
 		case 'b':
 			biosword((int)dueval);

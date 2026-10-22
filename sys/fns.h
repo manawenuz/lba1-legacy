@@ -72,6 +72,8 @@ uint32_t	memleft(void*);
 
 /* video.c */
 void	videoinit(void);
+int32_t	SetFullScreen(int32_t);
+void	WriteFullScreen(void);
 void	PalMulti(int16_t, int16_t, uint8_t*);
 
 /* modes.c */
@@ -85,6 +87,7 @@ uint64_t	sdlnanos(void);
 void	sdlsleep(uint64_t);
 void	sdlshow(void);
 void	sdlclose(void);
+void	sdlfullscreen(int);
 void	sdlpoll(void);
 void	sdlwave(const uint32_t*, int, int);
 void	sdlwavegain(float);

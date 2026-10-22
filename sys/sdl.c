@@ -376,6 +376,11 @@ sdlclose(void)
  * quit event, which a busy loop never reads. A display that scales its
  * windows gives this one every pixel it has, in place of a picture drawn
  * smaller and enlarged.
+ *
+ * FEATURE: the window is made hidden, for sdlfullscreen to show it once
+ * the game has read lba.cfg, on the whole display from its first frame
+ * where FlagFullScreen says so, as the Classic makes its window hidden
+ * for the whole display. Taken from the Classic 3.2.3.
  */
 static void
 sdlinit(void)
@@ -387,7 +392,7 @@ sdlinit(void)
 		fatal("SDL_Init: %s", SDL_GetError());
 	dummy = SDL_GetCurrentVideoDriver() != NULL && strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0;
 	if (!SDL_CreateWindowAndRenderer(title, 2*Width, 2*Height,
-	    SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &window, &renderer))
+	    SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY, &window, &renderer))
 		fatal("SDL_CreateWindowAndRenderer: %s", SDL_GetError());
 	/*
 	 * After the exit handlers the graphics driver registered as the
@@ -434,6 +439,58 @@ rerender(void)
 		fatal("SDL_CreateRenderer: %s", SDL_GetError());
 	logical();
 	maketexture();
+}
+
+/*
+ * FEATURE: the screen on the whole display or in a window, as the
+ * option menu's Fullscreen display switches it. Taken from the Classic
+ * 3.2.3.
+ */
+
+/*
+ * The window on the whole display, or off it, by the game's call or the
+ * window manager's: the pointer hidden there alone, and FlagFullScreen
+ * made to say so, which the option menu shows and the next switch turns
+ * over. A record's run and its replay, which hold the keys alone, keep
+ * the flag.
+ *
+ * FIXED: the Classic hides the pointer as it makes its window and shows
+ * it after a switch back to a window, so that a window lacks it at the
+ * start and has it after a switch. The pointer is hidden on the whole
+ * display alone, from the start, as the game draws none of its own.
+ */
+static void
+switched(int on)
+{
+	if (on ? !SDL_HideCursor() : !SDL_ShowCursor())
+		fprintf(stderr, "lba: the pointer: %s\n", SDL_GetError());
+	if (!recorded)
+		FlagFullScreen = on;
+}
+
+/*
+ * FEATURE: sdlfullscreen is TLBA1C.exe 0x407420, SDLViewer::SetFullScreen,
+ * in SDL3's calls, as FlagFullScreen says: the window on the whole
+ * display at the desktop's mode, or back in a window at its first size,
+ * then shown, as the end of CreateSdlWindow (0x405020) shows it, and the
+ * screen drawn again whole at once, its picture letterboxed by the
+ * logical presentation, as the Classic's ComputeTarget (0x406d40)
+ * letterboxes it. At the start that picture is the first the renderer
+ * draws, for which it compiles its shaders, 25 to 230 ms that then fall
+ * before the first sound. A call that fails is said, and the game goes
+ * on, as with the Classic's SdlError. Taken from the Classic 3.2.3.
+ */
+void
+sdlfullscreen(int on)
+{
+	if (!SDL_SetWindowFullscreen(window, on))
+		fprintf(stderr, "lba: SDL_SetWindowFullscreen: %s\n", SDL_GetError());
+	if (!on && !SDL_SetWindowSize(window, 2*Width, 2*Height))
+		fprintf(stderr, "lba: SDL_SetWindowSize: %s\n", SDL_GetError());
+	switched(on);
+	SDL_ShowWindow(window);
+	stale = 1;
+	sdlshow();
 }
 
 /*
@@ -962,6 +1019,10 @@ sdlpoll(void)
 			break;
 		case SDL_EVENT_TEXT_INPUT:
 			text(e.text.text);
+			break;
+		case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+		case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+			switched(e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN);
 			break;
 		case SDL_EVENT_WINDOW_EXPOSED:
 		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:

@@ -50,6 +50,7 @@ extern uint8_t	lbacfg[];
 typedef struct Image Image;
 
 extern Vga	vga;	/* the video card (video.c) */
+extern int32_t	FlagFullScreen;	/* the screen on the whole display, LbaWinFullScreen's (video.c) */
 extern uint16_t	AsciiMode;	/* the keys passed to the BIOS's buffer too, for GetAscii (keyb.c) */
 extern int32_t	LbaWinSettings;	/* lba.cfg's LbaWinSettings, LbaWin's switches (settings.c) */
 extern char	PathConfigFile[];	/* lba.cfg's name, InitAdelineSystem's (sys.c) */
