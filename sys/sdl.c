@@ -11,7 +11,8 @@
 
 /*
  * SDL3, which no other file knows: the window and what it shows, the
- * keyboard's events, the clock, and the start of the program.
+ * sound's streams, the keyboard's events, the clock, and the start of
+ * the program.
  */
 
 enum
@@ -20,6 +21,10 @@ enum
 	Height = 480,
 	Ext = 0x100,	/* an extended key: E0 before its code */
 	Up = 0x80,	/* a key's release, its code's top bit */
+	Drift = 5000,	/* the most steer nudges a stream's rate, in millionths */
+	Screen = 16683,	/* us, a frame of the screen */
+	Dry = 2000,	/* us, the most a stream run dry still holds */
+	Burst = 100000,	/* us, the most the clock hands on at once, timer.c's Late */
 	Again = 2000,	/* ms from a sound device that failed to open to the next try */
 	Nalert = 2048,	/* a message's bytes at most, its files' and its folder's names among them */
 };
@@ -429,6 +434,306 @@ rerender(void)
 	maketexture();
 }
 
+/*
+ * The sound's streams, 16-bit, each opened at its first frames and kept
+ * a lead ahead of the device, which a pause of the game spends while the
+ * device plays on: one of the device's pulls, a frame of the screen
+ * (what the clock hands on at a retrace) and the lag the clock asks for
+ * (clocklag, timer.c), 20 ms, or the longest it caught up after lately,
+ * 50 at the most. A pause past what a stream holds is heard once, and
+ * the leads grow to it, then give it back. The clock catches up after a
+ * lag of up to its Late, a tenth of a second, handing on at once what
+ * the pause held back. A longer lag it gives up, and sdllate puts the
+ * leads back as silence. The device's clock drifts from ours, and a tune
+ * held long without a rest would drain its stream or fill it past its
+ * limit: steer nudges the stream's rate, by Drift millionths at most, to
+ * hold what waits at the lead.
+ */
+typedef struct Sound Sound;
+struct Sound
+{
+	SDL_AudioStream *stream;	/* opened at the sound's first frames */
+	SDL_AudioSpec spec;
+	float gain;
+	int early;	/* the chunks that come at once as a play starts, Ahead for a recording's */
+	int floor;	/* the samples within it of 0 are silence, -1 for a recording's, which play whole */
+	int chunk;	/* bytes, the frames that come at a time */
+	int on;	/* a play begun */
+	int wait;	/* the chunks still to come before the device plays them */
+	int rest;	/* frames of silence in a row, a tenth of a second at most */
+};
+
+/* The sounds: the samples as the card plays them and the CD. */
+enum
+{
+	Swave,
+	Scd,
+	Nsound,
+};
+
+/* The samples rest at zeros, as mixhalf leaves them. */
+static Sound sounds[Nsound] = {
+	[Swave] = {.gain = 1, .early = 1},
+	[Scd] = {.gain = 1, .early = Ahead, .floor = -1},
+};
+static uint64_t nosound;	/* SDL's ticks before which no device is tried, 0 as one comes */
+static uint32_t silence[1024];
+
+/*
+ * A stream of spec on the default device, which every stream shares,
+ * held until its play's first frames wait, or NULL. The first opens the
+ * device, which holds the game for tens of milliseconds, and the clock
+ * then goes on from the present (clockagain). A device that fails to
+ * open, as one another program holds for itself, is tried again Again
+ * later. Where SDL finds no sound driver, which it looks for at each
+ * start, the run stays silent.
+ */
+static SDL_AudioStream*
+openstream(const SDL_AudioSpec *spec)
+{
+	static int opened, told;
+	SDL_AudioStream *s;
+
+	if (SDL_GetTicks() < nosound)
+		return NULL;
+	s = NULL;
+	if (SDL_WasInit(SDL_INIT_AUDIO) || SDL_InitSubSystem(SDL_INIT_AUDIO))
+		s = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, spec, NULL, NULL);
+	if (s == NULL) {
+		if (!told)
+			fprintf(stderr, "lba: no sound: %s\n", SDL_GetError());
+		told = 1;
+		nosound = SDL_WasInit(SDL_INIT_AUDIO) ? SDL_GetTicks() + Again : UINT64_MAX;
+		return NULL;
+	}
+	if (!opened)
+		clockagain();
+	opened = 1;
+	return s;
+}
+
+/* s stopped, what waits of it dropped: its next frames begin a play. */
+static void
+stop(Sound *s)
+{
+	if (s->stream != NULL) {
+		SDL_PauseAudioStreamDevice(s->stream);
+		SDL_ClearAudioStream(s->stream);
+	}
+	s->on = 0;
+	s->rest = 0;
+}
+
+/* The stream of s, opened or made to take frames at rate of channels: 0, or -1 without a device. */
+static int
+opensound(Sound *s, int rate, int channels)
+{
+	SDL_AudioSpec spec;
+
+	if (s->stream != NULL && s->spec.freq == rate && s->spec.channels == channels)
+		return 0;
+	spec.format = SDL_AUDIO_S16LE;
+	spec.channels = channels;
+	spec.freq = rate;
+	if (s->stream != NULL) {
+		stop(s);
+		SDL_SetAudioStreamFormat(s->stream, &spec, NULL);
+	} else {
+		s->stream = openstream(&spec);
+		if (s->stream == NULL)
+			return -1;
+		SDL_SetAudioStreamGain(s->stream, s->gain);
+	}
+	s->spec = spec;
+	return 0;
+}
+
+/* The bytes of us of s. */
+static int
+bytesof(Sound *s, int us)
+{
+	return 2*s->spec.channels*(int)((int64_t)us*s->spec.freq/1000000);
+}
+
+/* The pull in us of the device s plays on, which may move to another as it plays: 2048 frames at 44100 Hz for one unknown. */
+static int
+pullof(Sound *s)
+{
+	SDL_AudioSpec dev;
+	int frames;
+
+	if (!SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(s->stream), &dev, &frames) || dev.freq <= 0 || frames <= 0)
+		return 46440;
+	return (int)((int64_t)frames*1000000/dev.freq);
+}
+
+/*
+ * The lead of s in bytes, its chunk's among them where a chunk lasts
+ * longer than the screen's frame, as a half of the samples: two chunks at
+ * the least, the one playing and the one to come, as the card had, and
+ * for a recording those that come before the clock passes them, so that
+ * it plays as the game asks.
+ */
+static int
+leadof(Sound *s)
+{
+	int n;
+
+	n = bytesof(s, pullof(s) + Screen + (int)(clocklag()/1000));
+	if (s->chunk > bytesof(s, Screen))
+		n += s->chunk;
+	if (n < 2*s->chunk)
+		n = 2*s->chunk;
+	if (n < s->early*s->chunk)
+		n = s->early*s->chunk;
+	return n;
+}
+
+/* Silence to s until n bytes wait there, or the whole frames of them. */
+static void
+fill(Sound *s, int n)
+{
+	int q, m;
+
+	n -= n % (2*s->spec.channels);
+	for (q = SDL_GetAudioStreamQueued(s->stream); q < n; q += m) {
+		m = n - q < (int)sizeof silence ? n - q : (int)sizeof silence;
+		SDL_PutAudioStreamData(s->stream, silence, m);
+	}
+}
+
+/* The rate of s, which holds n bytes, set to bring them back to lead. */
+static void
+steer(Sound *s, int n, int lead)
+{
+	float e;
+
+	e = (float)(n - lead) / lead;
+	if (e > 1)
+		e = 1;
+	else if (e < -1)
+		e = -1;
+	SDL_SetAudioStreamFrequencyRatio(s->stream, 1 + e*Drift/1000000);
+}
+
+/* Whether s has rested for a tenth of a second, the n bytes of 16-bit samples at p the last. */
+static int
+resting(Sound *s, const uint8_t *p, int n)
+{
+	int i, v;
+
+	if (s->floor < 0)
+		return 0;
+	for (i = 0; i < n; i += 2) {
+		v = (int16_t)(p[i] | p[i+1]<<8);
+		if (v > s->floor || v < -s->floor) {
+			s->rest = 0;
+			return 0;
+		}
+	}
+	if (s->rest < s->spec.freq/10)
+		s->rest += n/(2*s->spec.channels);
+	return s->rest >= s->spec.freq/10;
+}
+
+/*
+ * n bytes at buf, frames at rate of channels that come at a time, to s.
+ * A play starts on silence that makes up the lead with the chunks that
+ * come at once, and the device plays once they wait. A stream a pause
+ * ran dry, which holds Dry at most where the device took the rest, takes
+ * silence up to the lead less the frames to come, the clock's lag's
+ * among them, which come at once. Of a sound that rests the lead is held
+ * in place of the frames, so that a rest within a tune keeps its time.
+ * The frames are dropped where more than Burst past the lead waits, the
+ * clock having run ahead (a replay).
+ */
+static void
+play(Sound *s, const void *buf, int n, int rate, int channels)
+{
+	int q, lead;
+
+	if (opensound(s, rate, channels) < 0)
+		return;
+	s->chunk = n;
+	lead = leadof(s);
+	if (!s->on) {
+		fill(s, lead - s->early*n);
+		s->wait = s->early;
+		s->on = 1;
+	}
+	if (resting(s, buf, n)) {
+		fill(s, lead);
+	} else {
+		if (s->wait == 0 && SDL_GetAudioStreamQueued(s->stream) < bytesof(s, Dry))
+			fill(s, lead - n - bytesof(s, (int)(clocklate()/1000)));
+		q = SDL_GetAudioStreamQueued(s->stream);
+		if (q <= lead + bytesof(s, Burst)) {
+			SDL_PutAudioStreamData(s->stream, buf, n);
+			steer(s, q + n, lead);
+		}
+	}
+	if (s->wait > 0 && --s->wait == 0)
+		SDL_ResumeAudioStreamDevice(s->stream);
+}
+
+/* The gain of s. */
+static void
+gain(Sound *s, float g)
+{
+	s->gain = g;
+	if (s->stream != NULL)
+		SDL_SetAudioStreamGain(s->stream, g);
+}
+
+/* sdlwave: the samples' next frames at rate, a half of the card's buffer. */
+void
+sdlwave(const uint32_t *buf, int frames, int rate)
+{
+	play(&sounds[Swave], buf, 4*frames, rate, 2);
+}
+
+/* sdlwavegain: the mixer chip's gain on the samples. */
+void
+sdlwavegain(float g)
+{
+	gain(&sounds[Swave], g);
+}
+
+/* sdlcd: n bytes of the CD's audio, a frame, at 44100 Hz. */
+void
+sdlcd(const void *buf, int n)
+{
+	play(&sounds[Scd], buf, n, 44100, 2);
+}
+
+void
+sdlcdstop(void)
+{
+	stop(&sounds[Scd]);
+}
+
+/* sdlcdgain: the mixer chip's gain on the CD. */
+void
+sdlcdgain(float g)
+{
+	gain(&sounds[Scd], g);
+}
+
+/*
+ * sdllate: the lag the clock gave up, which spent what the streams held
+ * ahead, made silence: each that plays filled to what it holds on the
+ * average between two chunks.
+ */
+void
+sdllate(void)
+{
+	Sound *s;
+
+	for (s = sounds; s < sounds + Nsound; s++)
+		if (s->on && s->wait == 0)
+			fill(s, leadof(s) - s->chunk/2);
+}
+
 uint64_t
 sdlnanos(void)
 {
@@ -583,8 +888,8 @@ text(const char *s)
 
 /*
  * The window's events: the keys, typed text while the game asks for it
- * (AsciiMode), the window's changes, the renderer's losses, the window's
- * end.
+ * (AsciiMode), the window's changes, the renderer's losses, a device
+ * come for the sound, the window's end.
  */
 void
 sdlpoll(void)
@@ -622,6 +927,9 @@ sdlpoll(void)
 		case SDL_EVENT_RENDER_DEVICE_LOST:
 			rerender();
 			break;
+		case SDL_EVENT_AUDIO_DEVICE_ADDED:
+			nosound = 0;
+			break;
 		}
 	}
 }
@@ -629,21 +937,22 @@ sdlpoll(void)
 static void
 usage(void)
 {
-	alert(0, "usage: lba [-g gamedir]... [-c cd]... [-p prefdir] [-r record | -i record] [-s sums] [-S n[-m[/k]]]");
+	alert(0, "usage: lba [-g gamedir]... [-c cd]... [-p prefdir] [-r record | -i record] [-s sums] [-S n[-m[/k]]] [-w wave]");
 	portexit(2);
 }
 
 /*
  * The directories: the game's (LBA.CFG and the HQR files), one or more,
- * read in the order given, the CDs, each its root's directory, read in
- * the order given (CD_LBA, and LBA/ with the movies and the voices),
- * and the preferences, where everything written goes. By default the
- * game's is the current one, the CD's the first game directory's
- * parent, and the preferences SDL's. The configuration file is read
- * after them from the program's directory (files.c). The input can be
+ * read in the order given, the CDs, each its root's directory or its
+ * image, a cue sheet or an ISO, read in the order given (CD_LBA, and
+ * LBA/ with the movies and the voices), and the preferences, where
+ * everything written goes. By default the game's is the current one,
+ * the CD's the first game directory's parent, and the preferences
+ * SDL's. The configuration file is read after them from the program's
+ * directory (files.c). The input can be
  * recorded (-r) or played from a record (-i), the screens shown summed
- * (-s), and the nth, or the nth to the mth (every kth), written as
- * lban.bmp (-S): replay.c.
+ * (-s), the nth, or the nth to the mth (every kth), written as lban.bmp
+ * (-S), and the samples mixed written raw (-w): replay.c.
  */
 int
 main(int argc, char *argv[])
@@ -698,6 +1007,9 @@ main(int argc, char *argv[])
 			if (*e == '/')
 				k = (uint32_t)strtoul(e+1, NULL, 10);
 			shotat(n, m, k);
+			break;
+		case 'w':
+			waveto(argv[++i]);
 			break;
 		default:
 			usage();

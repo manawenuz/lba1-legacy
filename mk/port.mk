@@ -91,6 +91,8 @@ PORT=\
 	sys/sys.o\
 	sys/timer.o\
 	sys/video.o\
+	sys/wave.o\
+	sys/cdimage.o\
 
 ARRAYS=\
 	sys/lbacfg.o\
@@ -105,6 +107,7 @@ TESTS=\
 	cfgtest\
 	filestest\
 	clocktest\
+	cdimagetest\
 
 # The unit tests' objects, each list the test's own first.
 
@@ -116,6 +119,7 @@ CFGTEST=\
 	sys/compat.o\
 	sys/files.o\
 	sys/mem.o\
+	sys/cdimage.o\
 
 # filestest: the preferences' files, held in memory and put on the disk
 # by a writer, the test standing in for its thread.
@@ -126,12 +130,20 @@ FILESTEST=\
 	sys/compat.o\
 	sys/files.o\
 	sys/mem.o\
+	sys/cdimage.o\
 
 # clocktest: sys/timer.c's clock driven as the game drives it, the
 # retraces each loop of its calls waits for (test/clocktest.c).
 CLOCKTEST=\
 	test/clocktest.o\
 	sys/timer.o\
+
+# cdimagetest: a CD's image read as the CD.
+CDIMAGETEST=\
+	test/cdimagetest.o\
+	sys/files.o\
+	sys/compat.o\
+	sys/cdimage.o\
 
 # all builds the game, lba.cfg beside it and the unit tests.
 all: $(O)/lba$(EXE) $(O)/lba.cfg $(DLL_$(OS)) $(TESTS:%=$(O)/%$(EXE))
@@ -194,6 +206,9 @@ $(O)/filestest$(EXE): $(addprefix $(O)/,$(FILESTEST)) $(MANIFEST)
 $(O)/clocktest$(EXE): $(addprefix $(O)/,$(CLOCKTEST)) $(MANIFEST)
 	$(LINK)
 
+$(O)/cdimagetest$(EXE): $(addprefix $(O)/,$(CDIMAGETEST)) $(MANIFEST)
+	$(LINK)
+
 # sys/'s files, sdl.c the one that reads SDL's headers.
 $(addprefix $(O)/,$(PORT)): $(O)/%.o: %.c
 	@mkdir -p $(@D)
@@ -240,7 +255,7 @@ test: all
 
 # check runs lint and test, then the tests on the game's files that
 # LBATMP holds: the oracles, where tools/extract has put the CD's
-# program there, and the build's (test/check).
+# program and drivers there, and the build's (test/check).
 check: lint test $(if $(wildcard $(LBATMP)/elf/lba.elf),oraclecheck)
 	test/check $(O)
 

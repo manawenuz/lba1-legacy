@@ -11,14 +11,14 @@
 # record plays test/name.keys (tools/xkeys), or test/scenario.keys with
 # -s, on the port in our Xephyr, its preferences starting as a copy of
 # dir (else empty), and keeps in $LBATMP/e2e the input (name.in), the
-# sums of the screens shown (name.sums), the preferences it started from
-# (name.pref) and the files it left there (name.out: its saves, *.LBA,
-# and lba.cfg). Those sums and files are the reference: replayed, the
-# input must show the same screens and leave the same bytes, whatever
-# the build or the system. With -k the preferences hold lba.cfg, dir's,
-# else the first game directory's, each key of -k set in it: the lines
-# the game's reader reads as the key dropped, and the key's line added
-# last.
+# sums of the screens shown and of the sound played (name.sums), the
+# preferences it started from (name.pref) and the files it left there
+# (name.out: its saves, *.LBA, and lba.cfg). Those sums and files are
+# the reference: replayed, the input must show the same screens, play
+# the same sound and leave the same bytes, whatever the build or the
+# system. With -k the preferences hold lba.cfg, dir's, else the first
+# game directory's, each key of -k set in it: the lines the game's
+# reader reads as the key dropped, and the key's line added last.
 #
 # check replays each record (all by default) on exe, as fast as it goes,
 # and compares its sums with the reference, then the files it left:
@@ -29,30 +29,32 @@
 # and keeps the files it left as its reference, where the replay shows
 # its screens and exits with 0: one that differs, or whose directory is
 # missing, is said so and ends the run. A Linux exe replays without a
-# window (SDL's dummy video), its output in the records' run directory's
-# log, and a Windows exe under Wine (tools/winerun), beside the SDL3.dll
-# that make puts beside it, in our Xephyr. record refuses a Windows exe:
-# tools/xkeys starts its program as it is, which binfmt gives to Wine in
-# the caller's prefix.
+# window or a sound device (SDL's dummy drivers), its output in the
+# records' run directory's log, and a Windows exe under Wine
+# (tools/winerun), beside the SDL3.dll that make puts beside it, in our
+# Xephyr, its sound off. record refuses a Windows exe: tools/xkeys
+# starts its program as it is, which binfmt gives to Wine in the
+# caller's prefix.
 #
 # exe is build/linux-amd64-gcc/lba by default, lba.cfg beside it. Each
 # run stages a copy of exe in the records' run directory with that
 # lba.cfg beside it, which the port reads past the preferences and the
 # game's directories. The game's files are those tools/extract unpacked
 # from the CD into $LBATMP/pc. A record plays on that CD, or with -c on
-# cd, another directory of $LBATMP holding the CD, -c given again for
-# each CD more, read in turn, which the record keeps (name.cd, a line
-# each) and replays on, or with -c - alone on the port's own default,
-# the first game directory's parent. The game's directory is the CD's,
-# pc/LBA, or with -g game, another directory of $LBATMP holding the
-# game's files, -g given again for each directory more, read in turn,
-# which the record keeps (name.game, a line each). A record whose
-# directory is missing is said so. derive makes the record name from the
-# input and preferences of from, replayed on cd and game, each key of -k
-# set in their lba.cfg: the replay must show from's screens, and its sums
-# and the files it left are kept as name's reference. E2E, if set, names
-# the records' directory in place of
-# $LBATMP/e2e.
+# cd, another directory of $LBATMP holding the CD, its audio files
+# beside it, a CD's image there, a cue sheet or an ISO, -c given again
+# for each CD more, read in turn, which the record keeps (name.cd, a
+# line each) and replays on, or with -c - alone on the port's own
+# default, the first game directory's parent. The game's directory is
+# the CD's, pc/LBA, or with -g game, another directory of $LBATMP
+# holding the game's files, -g given again for each directory more, read
+# in turn, which the record keeps (name.game, a line each). A record
+# whose directory is missing is said so. derive makes the record name
+# from the input and preferences of from, replayed on cd and game, each
+# key of -k set in their lba.cfg: the replay must show from's screens,
+# the sound alone changing, and its sums and the files it left are kept
+# as name's reference. E2E, if set, names the records' directory in
+# place of $LBATMP/e2e.
 
 set -Eeuo pipefail
 
@@ -79,9 +81,10 @@ inlbatmp() {
 	[[ $1 != /* && $1 != *..* && -d $LBATMP/$1 ]]
 }
 
-# incd cd: whether cd names a CD of $LBATMP, below it
+# incd cd: whether cd names a CD of $LBATMP, below it: a directory, or a
+# CD's image
 incd() {
-	[[ $1 != /* && $1 != *..* && -d $LBATMP/$1 ]]
+	[[ $1 != /* && $1 != *..* && ( -d $LBATMP/$1 || -f $LBATMP/$1 ) ]]
 }
 
 (( $# )) || usage
@@ -146,7 +149,8 @@ cfgof() {
 	find -L "$1" -maxdepth 1 -type f -iname 'lba.cfg' | head -n 1
 }
 
-# screens sums: the screens a sums file holds
+# screens sums: the screens a sums file holds, its other lines the
+# sound's
 screens() {
 	grep -c '^[0-9]' "$1" || true
 }
@@ -198,8 +202,9 @@ gameof() {
 	fi
 }
 
-# winof path: a directory of $LBATMP as the Windows build names it, the
-# default CD's own on L:, which winerun gives it
+# winof path: a directory of $LBATMP, or a CD's image there, as the
+# Windows build names it, the default CD's own on L:, which winerun
+# gives it
 winof() {
 	case $1 in
 	"$CD0") printf 'L:\\' ;;
@@ -290,7 +295,7 @@ record() {
 		[[ $d == - ]] || args+=(-c "$LBATMP/$d")
 	done
 	stage "$RUN/prog" lba
-	"$TOOLS/xkeys" -c lba -o "$LBATMP/cap/e2e/$name" "$keys" "$RUN/prog/lba" \
+	SDL_AUDIO_DRIVER=dummy "$TOOLS/xkeys" -c lba -o "$LBATMP/cap/e2e/$name" "$keys" "$RUN/prog/lba" \
 		"${args[@]}" -p "$RUN/pref" -r "$E2E/$name.in" -s "$E2E/$name.sums"
 	left "$RUN/pref" "$E2E/$name.out"
 	echo "$name: recorded, $(screens "$E2E/$name.sums") screens, $(outfiles "$E2E/$name.out" | wc -l) files"
@@ -324,7 +329,7 @@ replay() {
 			[[ $c == - ]] || args+=(-c "$LBATMP/$c")
 		done < <(cdof "$name")
 		stage "$RUN/prog" lba
-		(cd -- "$RUN" && SDL_VIDEO_DRIVER=dummy "$RUN/prog/lba" "${args[@]}" \
+		(cd -- "$RUN" && SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy "$RUN/prog/lba" "${args[@]}" \
 			-p "$RUN/pref" -i "$E2E/$name.in" -s "$out" > "$RUN/log" 2>&1) || status=$?
 	fi
 }

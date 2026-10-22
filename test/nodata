@@ -5,8 +5,8 @@
 #     test/nodata [-k] [-x exe]
 #
 # exe, build/linux-amd64-gcc/lba by default, starts in directories of the
-# test's own, in $LBATMP/nodata, on SDL's dummy video driver, without a
-# window. The game goes from its start to "No CD", or past a stand-in
+# test's own, in $LBATMP/nodata, on SDL's dummy drivers, without a window
+# or a sound. The game goes from its start to "No CD", or past a stand-in
 # for the CD to its first missing resource, the inventory's ("HQR
 # Inventory"): the logo's fades on a black screen, the 4 s it waits, and
 # its end. It replays a record that holds only its end, so it runs as
@@ -85,7 +85,7 @@ start() {
 	shift 5
 	[[ $dir == . ]] || up=..
 	: > sums
-	(cd -- "$dir" && SDL_VIDEO_DRIVER=dummy "$exe" "$@" \
+	(cd -- "$dir" && SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy "$exe" "$@" \
 		-p "$up/$pref" -i "$up/rec" -s "$up/sums") > out 2>&1 || st=$?
 	(( st == status )) || fail "$what: the run exits $st, not $status"
 	[[ -z $want ]] || grep -q -F -- "$want" out || fail "$what: the run ends without \"$want\""

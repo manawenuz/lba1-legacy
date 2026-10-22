@@ -1,21 +1,24 @@
 # oracle.mk builds the oracles into build/oracle. An oracle gives the
 # machine code of a 1990s program and the port's C the same input and
-# stops where the two part. It maps LBA.EXE or a DOS build at its own
-# addresses, so it is a 32-bit program linked above them. The head of
-# its source in tools/oracle is its manual.
+# stops where the two part. It maps LBA.EXE, a driver of the CD's or a
+# DOS build at its own addresses, so it is a 32-bit program linked above
+# them. The head of its source in tools/oracle is its manual.
 #
 #	oracle		LBA.EXE's functions against ours
 #	asmoracle	a DOS build's assembly against its translations into C
 #	asmoracle-asan	the same under AddressSanitizer
+#	waveoracle	the samples' drivers against sys/wave.c
 #
 # The others give a module of a DOS build a model of the PC's hardware
 # (tools/oracle/pc.c) and hold it to the module of sys/ in its place:
 #
+#	cdoracle	the CD through MSCDEX (sys/cd.c)
 #	keyoracle	the keyboard on the 8042 (sys/keyb.c)
 #	timeoracle	the timer on the PIT (sys/timer.c)
 #	vgaoracle	the screen on VESA and the VGA (sys/video.c)
 #	fileoracle	the files through DOS (sys/files.c)
 #	memoracle	the memory through DPMI (sys/mem.c)
+#	mixoracle	the mixer on the CT1745 (sys/sound.c)
 
 ORACLE=build/oracle
 # -Werror lies in ORACLECC: a build that gives a compiler of its own
@@ -29,6 +32,24 @@ ORACLESRC=\
 	tools/oracle/oracle.c\
 	sys/rand.c\
 	sys/qsort.c\
+
+WAVESRC=\
+	tools/oracle/waveoracle.c\
+	tools/oracle/dll.c\
+	tools/oracle/abi.c\
+	sys/wave.c\
+	lib386/lib_sys/expand.c\
+
+CDSRC=\
+	tools/oracle/cdoracle.c\
+	tools/oracle/pc.c\
+	tools/oracle/dll.c\
+	tools/oracle/abi.c\
+	sys/cd.c\
+	sys/files.c\
+	sys/cdimage.c\
+	sys/compat.c\
+	lib386/lib_sys/expand.c\
 
 KEYSRC=\
 	tools/oracle/keyoracle.c\
@@ -53,6 +74,16 @@ FILESRC=\
 	tools/oracle/dll.c\
 	tools/oracle/abi.c\
 	sys/files.c\
+	sys/cdimage.c\
+	sys/compat.c\
+	lib386/lib_sys/expand.c\
+
+MIXSRC=\
+	tools/oracle/mixoracle.c\
+	tools/oracle/pc.c\
+	tools/oracle/dll.c\
+	tools/oracle/abi.c\
+	sys/sound.c\
 	sys/compat.c\
 	lib386/lib_sys/expand.c\
 
@@ -115,8 +146,9 @@ ASMSRC=\
 ORACLEHDR=$(wildcard sources/*.h sources/*.def sys/*.h lib386/*/*.h tools/oracle/*.h)
 
 # oracles builds the oracles.
-oracles: $(ORACLE)/oracle $(ORACLE)/keyoracle $(ORACLE)/timeoracle\
-	$(ORACLE)/vgaoracle $(ORACLE)/fileoracle $(ORACLE)/memoracle\
+oracles: $(ORACLE)/oracle $(ORACLE)/waveoracle\
+	$(ORACLE)/cdoracle $(ORACLE)/keyoracle $(ORACLE)/timeoracle $(ORACLE)/vgaoracle\
+	$(ORACLE)/fileoracle $(ORACLE)/mixoracle $(ORACLE)/memoracle\
 	$(ORACLE)/asmoracle
 
 # asan builds asmoracle-asan.
@@ -125,6 +157,14 @@ asan: $(ORACLE)/asmoracle-asan
 $(ORACLE)/oracle: $(ORACLESRC) $(ORACLEHDR)
 	@mkdir -p $(@D)
 	$(ORACLECC) $(ORACLECFLAGS) $(ORACLELDFLAGS) -o $@ $(ORACLESRC)
+
+$(ORACLE)/waveoracle: $(WAVESRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(WAVESRC)
+
+$(ORACLE)/cdoracle: $(CDSRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(CDSRC)
 
 $(ORACLE)/keyoracle: $(KEYSRC) $(ORACLEHDR)
 	@mkdir -p $(@D)
@@ -141,6 +181,10 @@ $(ORACLE)/vgaoracle: $(VGASRC) $(ORACLEHDR)
 $(ORACLE)/fileoracle: $(FILESRC) $(ORACLEHDR)
 	@mkdir -p $(@D)
 	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(FILESRC)
+
+$(ORACLE)/mixoracle: $(MIXSRC) $(ORACLEHDR)
+	@mkdir -p $(@D)
+	$(ORACLECC) $(ORACLECFLAGS) $(ORACLEPORTFLAGS) $(ORACLELDFLAGS) -o $@ $(MIXSRC) -lm
 
 $(ORACLE)/memoracle: $(MEMSRC) $(ORACLEHDR)
 	@mkdir -p $(@D)
@@ -171,9 +215,10 @@ $(ORACLE)/asan/%.o: %.c
 $(ORACLE)/asmoracle-asan: $(ASANOBJ)
 	$(ORACLECC) $(ORACLELDFLAGS) $(ASANFLAGS) -o $@ $(ASANOBJ) -lm
 
-# oraclecheck runs the oracle on the game's files in LBATMP: LBA.EXE's
-# image as tools/extract writes it.
-oraclecheck: $(ORACLE)/oracle
+# oraclecheck runs the oracles on the game's files in LBATMP: LBA.EXE's
+# image and the CD's drivers as tools/extract writes them.
+oraclecheck: $(ORACLE)/oracle $(ORACLE)/waveoracle
 	$(ORACLE)/oracle $(LBATMP)/elf/lba.elf re/lba.exe.sym
+	$(ORACLE)/waveoracle -g $(GAMEDIR) $(LBATMP)/elf/dll/w_sb16.elf re/w_sb16.dll.sym
 
 -include $(ASMOBJ:.o=.d) $(ASANOBJ:.o=.d)

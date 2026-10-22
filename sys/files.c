@@ -34,8 +34,9 @@
  * game, a copy of it or another version's install (bindpath), a file or
  * a text of the port's alone at its path (bindfile, bindtext), and last
  * the settings beside the program and the program's own text of them
- * (bindconfig). A path on D: is read from the CDs' directories bound
- * there in turn. Each part of a path is found whatever its case.
+ * (bindconfig). A path on D: is read from the CDs bound there in turn,
+ * each a directory or a CD's image (cdimage.c). Each part of a path is
+ * found whatever its case.
  *
  * A file opened to write is held in memory and goes to the disk whole at
  * its close, as a job: its bytes written to a private name beside it,
@@ -83,14 +84,15 @@ typedef struct Entry Entry;
 typedef struct Job Job;
 
 /*
- * What is bound at a game path: a host's directory, the files below the
- * path read from it, or a file alone, the path's own.
+ * What is bound at a game path: a host's directory or a CD's image, the
+ * files below the path read from it, or a file alone, the path's own.
  */
 struct Bind
 {
 	int	cd;	/* the path is on the CD's drive */
 	char	path[Npath];	/* with slashes, "" for the top */
-	char	dir[Npath];	/* the host's directory or file */
+	char	dir[Npath];	/* the host's directory, image or file */
+	Image	*img;	/* dir's image, else NULL */
 	int	file;	/* dir a file bound alone, or text */
 	const char	*text;	/* the port's text bound alone, else NULL */
 };
@@ -110,6 +112,8 @@ enum
 	Hdir,		/* a place's alone: a directory */
 	Hdisk,		/* a file on the disk */
 	Hmem,		/* bytes in memory: a file of the preferences, or the port's text */
+	Himage,		/* a file in a CD's image */
+	Hsound,		/* a place's alone: a sound of a CD's image, which cd.c reads (cdtrack) */
 };
 
 /* Where a game path's file lies. */
@@ -118,7 +122,12 @@ struct Place
 	int	kind;
 	char	path[Npath];	/* Hdisk's, on the host */
 	const uint8_t	*b;	/* Hmem's */
-	uint32_t	size;	/* its bytes */
+	Image	*img;	/* Himage's and Hsound's */
+	uint32_t	start;	/* Himage's first sector */
+	uint32_t	size;	/* the bytes of Hdisk's, Hmem's and Himage's */
+	int32_t	track;	/* Hsound's audio track, */
+	uint32_t	first;	/* its first frame there */
+	uint32_t	frames;	/* and its frames */
 };
 
 struct File
@@ -127,6 +136,8 @@ struct File
 	FILE	*f;	/* Hdisk's */
 	uint8_t	*b;	/* Hmem's bytes, */
 	uint32_t	room;	/* and those b holds room for */
+	Image	*img;	/* Himage's, the file's at its first sector start */
+	uint32_t	start;
 	uint32_t	len;	/* its bytes */
 	uint32_t	pos;	/* the next */
 	int	rd;	/* opened for reading */
@@ -218,6 +229,14 @@ enum
 	Nproc = 11,	/* a process's number in a private name at the most, and its - */
 	Nsave = Nname-1 - (int)(sizeof privstart - 1) - Nproc - (int)(sizeof privend - 1),	/* a name's longest whose private name a host's 255 bytes hold */
 };
+
+static int
+isfile(const char *path)
+{
+	struct stat st;
+
+	return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
 
 /* isdir: whether the host's path names a directory. */
 int
@@ -1308,13 +1327,18 @@ findhost(const char *dir, const char *rel, char *out, int n)
 	return r;
 }
 
-/* setpref: the preferences, where everything written goes, read again at their next use, the binds cleared. */
+/* setpref: the preferences, where everything written goes, read again at their next use, the binds cleared, each one's image closed. */
 void
 setpref(char *pref)
 {
+	Bind *b;
+
 	if (strlen(pref) >= sizeof dirs.pref)
 		fatal("%s: too long a path", pref);
 	snprintf(dirs.pref, sizeof dirs.pref, "%s", pref);
+	for (b = dirs.bind; b < dirs.bind + dirs.nbind; b++)
+		if (b->img != NULL)
+			imageclose(b->img);
 	dirs.nbind = 0;
 	freeview(&top);
 	writable = 0;
@@ -1323,7 +1347,7 @@ setpref(char *pref)
 /*
  * setdirs: the preferences, the game's directories, ngame of them,
  * bound at the top in turn, and the CDs' roots, ncd of them, each a
- * directory, bound at the CD's drive's in turn.
+ * directory or a CD's image, bound at the CD's drive's in turn.
  */
 void
 setdirs(char *pref, char **game, int ngame, char **cd, int ncd)
@@ -1370,7 +1394,8 @@ newbind(int cd, char *path, char *dir, char *err, int nerr)
 /*
  * bindpath binds dir at path, a game path on the CD's drive with cd
  * set, "" for the top: the files below path are read from dir after the
- * binds made before. 0, or -1 with the reason in err.
+ * binds made before. On the CD's drive a file is a CD's image, read as
+ * the CD. 0, or -1 with the reason in err.
  */
 int
 bindpath(int cd, char *path, char *dir, char *err, int nerr)
@@ -1379,6 +1404,11 @@ bindpath(int cd, char *path, char *dir, char *err, int nerr)
 
 	if ((b = newbind(cd, path, dir, err, nerr)) == NULL)
 		return -1;
+	if (cd && isfile(dir)) {
+		b->img = imageopen(dir, err, nerr);
+		if (b->img == NULL)
+			return -1;
+	}
 	dirs.nbind++;
 	return 0;
 }
@@ -1640,6 +1670,17 @@ below(const char *path, const char *rel)
 	return NULL;
 }
 
+/* Whether rel, below the bind b, is a sound of its image (imagesound), where it lies into p: 0 if so. */
+static int
+soundat(Bind *b, const char *rel, Place *p)
+{
+	p->kind = Hsound;
+	p->img = b->img;
+	if (b->img == NULL)
+		return -1;
+	return imagesound(b->img, (char*)rel, &p->track, &p->first, &p->frames);
+}
+
 /* What the host has at p's path, a file and its size or a directory, into p: 0, or -1 for neither, errno saying why. */
 static int
 hostplace(Place *p)
@@ -1660,6 +1701,7 @@ hostplace(Place *p)
 static int
 fileat(Bind *b, const char *rel, Place *p)
 {
+	p->img = b->img;
 	if (b->text != NULL) {
 		p->kind = Hmem;
 		p->b = (const uint8_t*)b->text;
@@ -1670,7 +1712,13 @@ fileat(Bind *b, const char *rel, Place *p)
 		snprintf(p->path, sizeof p->path, "%s", b->dir);
 		return hostplace(p);
 	}
-	return findhost(b->dir, rel, p->path, sizeof p->path) == 0 ? hostplace(p) : -1;
+	if (b->img == NULL)
+		return findhost(b->dir, rel, p->path, sizeof p->path) == 0 ? hostplace(p) : -1;
+	p->kind = Himage;
+	if (imagefile(b->img, (char*)rel, &p->start, &p->size) == 0)
+		return 0;
+	p->kind = Hdir;
+	return imagedir(b->img, (char*)rel) ? 0 : -1;
 }
 
 /* Where rel lies in the first bind, on the CD's drive with cd set, that holds it: 0 if found. */
@@ -1683,7 +1731,7 @@ locate(int cd, const char *rel, Place *p)
 	for (b = dirs.bind; b < dirs.bind + dirs.nbind; b++) {
 		if (b->cd != cd || (r = below(b->path, rel)) == NULL || (b->file && r[0] != '\0'))
 			continue;
-		if (fileat(b, r, p) == 0)
+		if (soundat(b, r, p) == 0 || fileat(b, r, p) == 0)
 			return 0;
 	}
 	return -1;
@@ -1746,6 +1794,33 @@ readplace(const char *path, Place *p)
 	}
 }
 
+/* n bytes from at of the file where p lies, 0 for all to its end, read ahead by the writer. */
+static void
+warmplace(Place *p, uint32_t at, uint32_t n)
+{
+	const char *path;
+	uint64_t from, span;
+
+	from = at;
+	span = n;
+	switch (p->kind) {
+	case Hdisk:
+		path = p->path;
+		break;
+	case Himage:
+		if (at > p->size)
+			at = p->size;
+		if (n == 0 || n > p->size - at)
+			n = p->size - at;
+		path = imagewhere(p->img, p->start, at, n, &from, &span);
+		break;
+	default:
+		return;
+	}
+	if (path != NULL)
+		warmfile(path, from, span);
+}
+
 /*
  * The files of the host's directory dir for the writer to read once: the
  * data files whole, or with heads the first bytes of those the game
@@ -1792,7 +1867,7 @@ warmgame(void)
 		return;
 	for (heads = 0; heads < 2; heads++)
 		for (b = dirs.bind; b < dirs.bind + dirs.nbind; b++) {
-			if (b->file)
+			if (b->img != NULL || b->file)
 				continue;
 			if (b->cd) {
 				if (heads)
@@ -1931,6 +2006,11 @@ openplace(File *f, const Place *p)
 		f->len = p->size;
 		r = f->b != NULL ? 0 : -1;
 		break;
+	case Himage:
+		f->img = p->img;
+		f->start = p->start;
+		f->len = p->size;
+		break;
 	default:
 		errno = EACCES;
 		r = -1;
@@ -1943,7 +2023,7 @@ openplace(File *f, const Place *p)
 	return 0;
 }
 
-/* n bytes of f from its place on into buf: the count read, short only at its end or where the disk fails. */
+/* n bytes of f from its place on into buf: the count read, short only at its end or where the disk or the image fails. */
 static uint32_t
 readfile(File *f, uint8_t *buf, uint32_t n)
 {
@@ -1957,6 +2037,9 @@ readfile(File *f, uint8_t *buf, uint32_t n)
 		break;
 	case Hmem:
 		memcpy(buf, f->b + f->pos, n);
+		break;
+	case Himage:
+		n = imageread(f->img, f->start, f->pos, buf, n);
 		break;
 	default:
 		n = 0;
@@ -2107,8 +2190,8 @@ openread(const char *name)
 	if (f == NULL || openplace(f, &p) < 0)
 		return NULL;
 	snprintf(f->name, sizeof f->name, "%s", name);
-	if (p.kind == Hdisk && ends(name, opened, nelem(opened)))
-		warmfile(p.path, 0, 0);
+	if (ends(name, opened, nelem(opened)))
+		warmplace(&p, 0, 0);
 	return f;
 }
 
@@ -2241,7 +2324,7 @@ GetHDFreeSize(void)
 	return 512 << 20;
 }
 
-/* The host's path to read a game path from: 0 if the file exists there, outside the port's text. */
+/* The host's path to read a game path from: 0 if the file exists there, outside a CD's image and the port's text. */
 int
 readpath(char *path, char *out, int n)
 {
@@ -2260,7 +2343,7 @@ readpath(char *path, char *out, int n)
 	return k >= 0 && k < n ? 0 : -1;
 }
 
-/* havefile: whether a game path names a file the game can read. */
+/* havefile: whether a game path names a file the game can read, on the host or in a CD's image. */
 int
 havefile(char *path)
 {
@@ -2269,7 +2352,7 @@ havefile(char *path)
 	return readplace(path, &p) == 0 && p.kind != Hdir;
 }
 
-/* havecd: whether the CD's drive has a bind. */
+/* havecd: whether the CD's drive has a bind, a directory or a CD's image. */
 int
 havecd(void)
 {
@@ -2278,6 +2361,39 @@ havecd(void)
 	for (b = dirs.bind; b < dirs.bind + dirs.nbind; b++)
 		if (b->cd)
 			return 1;
+	return 0;
+}
+
+/* cdimagefile: whether a CD path names a file of a CD's image, the image, the file's first sector and its bytes into *img, *start and *size. */
+int
+cdimagefile(char *path, Image **img, uint32_t *start, uint32_t *size)
+{
+	Place p;
+
+	if (readplace(path, &p) < 0 || p.kind != Himage)
+		return 0;
+	*img = p.img;
+	*start = p.start;
+	*size = p.size;
+	return 1;
+}
+
+/*
+ * cdtrack: the sound of a CD's image a CD path names (imagesound), the
+ * image into *img, its audio track's number into *num, the track's frame
+ * it starts at into *first and its frames into *n: 0, or -1 for none.
+ */
+int
+cdtrack(char *path, Image **img, int32_t *num, uint32_t *first, uint32_t *n)
+{
+	Place p;
+
+	if (readplace(path, &p) < 0 || p.kind != Hsound)
+		return -1;
+	*img = p.img;
+	*num = p.track;
+	*first = p.first;
+	*n = p.frames;
 	return 0;
 }
 
@@ -2352,7 +2468,7 @@ FileSize(char *name)
 {
 	Place p;
 
-	if (readplace(name, &p) < 0 || p.kind == Hdir)
+	if (readplace(name, &p) < 0 || p.kind == Hdir || p.kind == Hsound)
 		return 0;
 	return p.size;
 }
@@ -2547,8 +2663,8 @@ keepfound(Search *s, const char *name, uint8_t attrib, uint32_t size, uint16_t d
 
 /*
  * An entry the search s takes, its date the host's, its year within
- * DOS's 1980 to 2107, and a time localtime cannot give, as mingw's
- * before 1970, DOS's first day.
+ * DOS's 1980 to 2107, as cdimage.c's listed keeps an image's, and a time
+ * localtime cannot give, as mingw's before 1970, DOS's first day.
  */
 static void
 addfound(Search *s, const char *name, uint8_t attrib, uint32_t size, time_t mtime)
@@ -2610,6 +2726,14 @@ scanview(Search *s, Entry *d)
 	}
 }
 
+/* An entry of a CD's image, kept where the search arg takes it. */
+static void
+imagefound(void *arg, char *name, int dir, uint32_t size, uint16_t date, uint16_t time)
+{
+	if (takes(arg, name, dir))
+		keepfound(arg, name, dir ? _A_SUBDIR : _A_ARCH, size, date, time);
+}
+
 /* The part of path, a bind's, that names an entry of the directory rel, else NULL. */
 static const char*
 entryof(const char *path, const char *rel)
@@ -2652,7 +2776,9 @@ scanbinds(Search *s, int cd, const char *rel)
 		}
 		if (b->file || (r = below(b->path, rel)) == NULL)
 			continue;
-		if (findhost(b->dir, r, path, sizeof path) == 0)
+		if (b->img != NULL)
+			imagelist(b->img, (char*)r, imagefound, s);
+		else if (findhost(b->dir, r, path, sizeof path) == 0)
 			scan(s, path);
 	}
 }

@@ -21,8 +21,10 @@
  * work between two: a run depends on its input alone, and a replay
  * repeats it (replay.c). Unless replaying, the clock is held to the real
  * one, never ahead of it. Behind it by more than Late, as after a load,
- * it gives the lag up. The retrace comes at VGA's frame of the screen's
- * mode.
+ * it gives the lag up, which the sound's streams take as silence
+ * (sdllate). A shorter lag it catches up after, and the streams hold
+ * enough ahead of the device to play through the longest it met lately
+ * (clocklag). The retrace comes at VGA's frame of the screen's mode.
  */
 
 enum
@@ -31,6 +33,9 @@ enum
 	Work = 10000,		/* ns, a pump */
 	Idle = 1000000,		/* ns, an idle */
 	Late = 100000000,	/* ns behind the real clock, given up */
+	Ride = 20000000,	/* ns, the shortest lag clocklag gives */
+	Most = 50000000,	/* ns, and the longest */
+	Forget = 1000,		/* a lag is forgotten by this part of the time since */
 	Frame = 16683217,	/* ns, VGA's frame at 640x480: 800 dots by 525 lines at 25.175 MHz, 59.94 Hz */
 	Frame13 = 14268123,	/* ns, in mode 13h: 449 lines, 70.09 Hz */
 	Grace = 10,		/* s, for a loop that never pumps to end in, longer than a disk's usual waits */
@@ -44,6 +49,8 @@ uint16_t	CmptFrame;
 uint16_t	Cmpt_18;
 
 static uint64_t now;	/* ns, the port's clock */
+static uint64_t lag;	/* ns, clocklag's at lagat */
+static uint64_t lagat;	/* ns */
 static int64_t skew;	/* the real clock when ours was 0 */
 static int fast;	/* a replay, which waits for nothing */
 static uint64_t ticks;	/* the timer's so far */
@@ -155,10 +162,58 @@ advance(uint64_t t)
 	if (fast)
 		return;
 	ahead = skew + (int64_t)now - (int64_t)sdlnanos();
-	if (ahead > 0)
+	if (ahead > 0) {
 		sdlsleep((uint64_t)ahead);
-	else if (ahead < -Late)
+	} else if (ahead < -Late) {
 		skew -= ahead;
+		sdllate();
+	} else {
+		clocklag();
+	}
+}
+
+/* clockagain: the clock held to the real one from now on, what it lagged by till now given up and forgotten. */
+void
+clockagain(void)
+{
+	skew = (int64_t)sdlnanos() - (int64_t)now;
+	lag = 0;
+}
+
+/*
+ * clocklate: the ns the clock lies behind the real one now, whose frames
+ * come at once as it catches up: 0 in a replay, and past Late, a lag it
+ * gives up.
+ */
+uint64_t
+clocklate(void)
+{
+	int64_t behind;
+
+	behind = fast ? 0 : (int64_t)sdlnanos() - skew - (int64_t)now;
+	return behind > 0 && behind <= Late ? (uint64_t)behind : 0;
+}
+
+/*
+ * clocklag: the lag in ns the sound's streams are to play through: the
+ * longest the clock met and catches up after, noted as it is asked for,
+ * less a millisecond for each second since, Ride at the least and Most
+ * at the most. A longer lag is a load's, where the sound changes anyway,
+ * and streams kept ahead for it would trail the picture for a minute
+ * after.
+ */
+uint64_t
+clocklag(void)
+{
+	uint64_t gone, late;
+
+	gone = (now - lagat) / Forget;
+	lag = lag > Ride + gone ? lag - gone : Ride;
+	lagat = now;
+	late = clocklate();
+	if (late > lag)
+		lag = late < Most ? late : Most;
+	return lag;
 }
 
 /* A frame of the screen's mode, in ns: VGA's. */
@@ -169,8 +224,9 @@ frame(void)
 }
 
 /*
- * pump: the clocks, the system's events or the record's, and the screen
- * if a retrace came since it was last shown.
+ * pump: the clocks, the system's events or the record's, the sound the
+ * clock passed, and the screen if a retrace came since it was last
+ * shown.
  */
 void
 pump(void)
@@ -186,6 +242,8 @@ pump(void)
 	interrupts();
 	sdlpoll();
 	replay(npump);
+	wavetick(now);
+	cdtick(now);
 	t = now - now%frame();
 	if (t > retrace) {
 		retrace = t;

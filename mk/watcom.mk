@@ -22,7 +22,8 @@
 # the exe and of the wave drivers, then each symbol's sum
 # (tools/lecmp.py -s), which make test compares with dos/$(CC).sums, or
 # with FIXES=1 dos/watcom-fixes.sums. Each driver comes with its map,
-# its .sym and its .elf, which tools/lecmp.py compares with the CD's.
+# its .sym and its .elf, which make test runs through waveoracle,
+# W_SB16.DLL against sys/wave.c.
 
 DOSAS=$(JWASMEXE)
 # the variables wcc386, jwasm and wlink read options or paths from
@@ -238,13 +239,19 @@ $(DOSDLL:%=$(O)/%.elf): $(O)/%.elf: $(O)/%.sym tools/le2elf.py
 ifneq ($(DOSFIXES),)
 # test, with the fixes: the build's sums, the oracles that need its image
 # alone (mk/oracle.mk) and its run to No CD. asmoracle's second run is
-# the inputs where LBA.EXE faults.
+# the inputs where LBA.EXE faults, and -f lets waveoracle give a driver
+# the calls where the CD's fault.
 test: all oracles
 	diff dos/$(CC)$(if $(FIXES),-fixes).sums $(O)/lba0.sums
 	$(ORACLE)/oracle $(O)/lba0.elf $(O)/lba0.sym
 	$(ORACLE)/asmoracle $(O)/lba0.elf $(O)/lba0.sym
 	$(ORACLE)/asmoracle $(O)/lba0.elf $(O)/lba0.sym fixes
-	mkdir -p $(O)/run/fileoracle
+	$(ORACLE)/waveoracle -f $(O)/w_sb16.elf $(O)/w_sb16.sym
+	for d in $(filter-out w_sb16,$(DOSDLL)); do\
+		$(ORACLE)/waveoracle -f $(O)/$$d.elf $(O)/$$d.sym cards || exit 1;\
+	done
+	mkdir -p $(O)/run/cdoracle $(O)/run/fileoracle
+	$(ORACLE)/cdoracle -d $(O)/run/cdoracle $(O)/lba0.elf $(O)/lba0.sym
 	$(ORACLE)/keyoracle $(O)/lba0.elf $(O)/lba0.sym
 	$(ORACLE)/timeoracle $(O)/lba0.elf $(O)/lba0.sym
 	$(ORACLE)/vgaoracle $(O)/lba0.elf $(O)/lba0.sym
@@ -252,22 +259,34 @@ test: all oracles
 	$(ORACLE)/memoracle $(O)/lba0.elf $(O)/lba0.sym
 	dos/nodata -g $(DOS4GW) -x $(PROGRAM)
 
-# check, with the fixes: lint and test, then asmoracle on the game's
-# files.
+# check, with the fixes: lint and test, then the oracles on the game's
+# files, mixoracle, which needs the CD's driver, with them.
 check: lint test
 	[ -d $(GAMEDIR) ] ||\
 		{ echo "make: no $(GAMEDIR): check runs on the game's files" >&2; exit 1; }
 	$(ORACLE)/asmoracle -g $(GAMEDIR) $(O)/lba0.elf $(O)/lba0.sym
+	$(ORACLE)/waveoracle -f -g $(GAMEDIR) $(O)/w_sb16.elf $(O)/w_sb16.sym
+	$(ORACLE)/cdoracle -d $(O)/run/cdoracle $(O)/lba0.elf $(O)/lba0.sym\
+		$(LBAISO)/little_big_adventure_1.iso $(LBATMP)/pc $(LBATMP)/pc\
+		$(LBATMP)/iso/adeline/ADELINE.CUE $(LBATMP)/pc $(LBATMP)/music/eu\
+		$(LBATMP)/gog/lba1/Speedrun/Windows/LBA.DAT - -
+	$(ORACLE)/mixoracle $(O)/lba0.elf $(O)/lba0.sym $(GAMEDIR)/M_SB16.DLL
 else
 # test, LBA.EXE's code: the build's sums, and the oracles whose cases
-# hold it as they hold the fixes: the run-time's and the memory's, then
-# its run to No CD.
+# hold it as they hold the fixes: the run-time's, waveoracle's own
+# scenarios on W_SB16.DLL and the memory's, then its run to No CD.
 test: all oracles
 	diff dos/$(CC).sums $(O)/lba0.sums
 	$(ORACLE)/oracle $(O)/lba0.elf $(O)/lba0.sym
+	$(ORACLE)/waveoracle $(O)/w_sb16.elf $(O)/w_sb16.sym
 	$(ORACLE)/memoracle $(O)/lba0.elf $(O)/lba0.sym
 	dos/nodata -g $(DOS4GW) -x $(PROGRAM)
 
-# check, LBA.EXE's code: lint and test.
+# check, LBA.EXE's code: lint and test, then the W_SB16.DLL on the
+# game's files and the mixer through the CD's M_SB16.DLL.
 check: lint test
+	[ -d $(GAMEDIR) ] ||\
+		{ echo "make: no $(GAMEDIR): check runs on the game's files" >&2; exit 1; }
+	$(ORACLE)/waveoracle -g $(GAMEDIR) $(O)/w_sb16.elf $(O)/w_sb16.sym
+	$(ORACLE)/mixoracle $(O)/lba0.elf $(O)/lba0.sym $(GAMEDIR)/M_SB16.DLL
 endif

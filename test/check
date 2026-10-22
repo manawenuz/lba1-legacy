@@ -6,9 +6,11 @@
 #
 # dir is a build's directory, which make check fills. The tests read the
 # game's files in $LBATMP: the discs' as tools/extract unpacks them,
-# GOG's package unpacked in gog/lba1, and the records of test/e2e. A
-# test runs where the files it reads are there. The others are passed
-# by, and the last lines name each with the first file it lacks.
+# their tracks as tools/cdtracks.py writes them, GOG's package unpacked
+# in gog/lba1, and the records of test/e2e. The discs' images lie in
+# $LBAISO. A test runs where the files it reads are there. The others
+# are passed by, and the last lines name each with the first file it
+# lacks.
 
 set -Eeuo pipefail
 
@@ -79,13 +81,24 @@ own() {
 	echo "$d"
 }
 
+# image name image tree tracks: a disc's image held to the disc's files
+# and to its tracks, each in a directory
+image() {
+	try "$1" "$2" "$3" "$4" -- run cdimagetest "$(own cdimagetest)" "$2" "$3" "$4"
+}
+
 # tests runs each test, make having run the oracles where the first's
 # file is there.
 tests() {
 	local game=$LBATMP/pc/LBA gog=$LBATMP/gog/lba1 ps=$LBATMP/ps
+	local iso
 
+	iso=$(realpath -m -- "${LBAISO:-../iso}")
 	try 'the oracles' "$LBATMP/elf/lba.elf" -- true
 	try "the CD's LBA.CFG" "$game" -- run cfgtest "$(own cfgtest)" "$game"
+	image "the CD's ISO" "$iso/little_big_adventure_1.iso" "$LBATMP/pc" "$LBATMP/pc"
+	image "the CD's image" "$LBATMP/iso/adeline/ADELINE.CUE" "$LBATMP/pc" "$LBATMP/music/eu"
+	image "GOG's image" "$gog/Speedrun/Windows/LBA.DAT" "$LBATMP/gog/cd" "$LBATMP/gog/cdtracks"
 	try "the grids' fixes" "$game" "$LBATMP/gog/cd" "$gog" -- \
 		python3 -I tools/grids.py -c sources/gridfix.c "$game/LBA_GRI.HQR" \
 		"$LBATMP/gog/cd/LBA_GRI.HQR" "$gog/Speedrun/Windows/LBA_GRI.HQR"

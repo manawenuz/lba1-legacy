@@ -56,6 +56,9 @@ static const struct {
 extern volatile uint32_t	TimerSystem;	/* sys/timer.c's, the system's time in its ticks */
 
 Vga	vga;	/* sys/video.c's */
+static uint64_t	real;	/* ns, sdlnanos's, still but in lags */
+static int	timed;	/* sdlsleep moves it */
+static int	nlate;	/* sdllate's calls */
 static int	closing;	/* the window closed at each poll, the run's end taken */
 static jmp_buf	ended;	/* where the run's end goes back to */
 static uint64_t	replayed;	/* the last pump replay had */
@@ -64,13 +67,20 @@ static int	failed;	/* a check failed */
 uint64_t
 sdlnanos(void)
 {
-	return 0;
+	return real;
 }
 
 void
 sdlsleep(uint64_t ns)
 {
-	USED(ns);
+	if (timed)
+		real += ns;
+}
+
+void
+sdllate(void)
+{
+	nlate++;
 }
 
 void
@@ -110,6 +120,18 @@ void
 replay(uint64_t n)
 {
 	replayed = n;
+}
+
+void
+wavetick(uint64_t t)
+{
+	USED(t);
+}
+
+void
+cdtick(uint64_t t)
+{
+	USED(t);
 }
 
 /* One turn's calls. */
@@ -162,6 +184,76 @@ ticks(int mode)
 			return;
 		}
 	}
+}
+
+/* ms of the port's clock, a millisecond at a time. */
+static void
+spend(int ms)
+{
+	for (; ms > 0; ms--)
+		idle();
+}
+
+/* The real clock ms on while the game stands still: the lag clocklag gives then, held to want, and a step of the port's. */
+static void
+pausefor(const char *what, int ms, uint64_t want)
+{
+	uint64_t got;
+
+	real += (uint64_t)ms*1000000;
+	got = clocklag()/1000000;
+	idle();
+	if (got == want)
+		return;
+	failed = 1;
+	fprintf(stderr, "clocktest: %s: the streams to play through %u ms, want %u\n", what, (unsigned)got, (unsigned)want);
+}
+
+/*
+ * The lag the sound's streams are to play through: 20 ms at the least,
+ * the longest the clock met, 50 ms at the most, a millisecond less each
+ * second, a longer than Late given up and left out, and all of it
+ * forgotten as the clock starts again.
+ */
+static void
+lags(void)
+{
+	timed = 1;
+	clockagain();
+	pausefor("a start", 0, 20);
+	pausefor("a pause of 15 ms", 15, 20);
+	spend(100);
+	real += 46000000;
+	if (clocklate() != 46000000) {
+		failed = 1;
+		fprintf(stderr, "clocktest: a pause of 46 ms leaves the clock %u us late\n", (unsigned)(clocklate()/1000));
+	}
+	pausefor("a pause of 46 ms", 0, 46);
+	spend(10000);
+	pausefor("10 s after", 0, 35);
+	if (clocklate() > 1000000) {
+		failed = 1;
+		fprintf(stderr, "clocktest: the clock %u us late 10 s after\n", (unsigned)(clocklate()/1000));
+	}
+	pausefor("a pause of 30 ms", 30, 35);
+	spend(1000);
+	nlate = 0;
+	pausefor("a pause of 150 ms", 150, 34);
+	if (nlate != 1) {
+		failed = 1;
+		fprintf(stderr, "clocktest: a pause of 150 ms: given up %d times, want 1\n", nlate);
+	}
+	spend(60000);
+	pausefor("a minute after", 0, 20);
+	real += 40000000;
+	spend(100);
+	pausefor("a pause of 40 ms caught up after unasked", 0, 38);
+	pausefor("a pause of 81 ms", 81, 50);
+	spend(100);
+	real += 70000000;
+	clockagain();
+	pausefor("the clock started again", 0, 20);
+	timed = 0;
 }
 
 /* The window closed inside a pump: a line where that pump is cut short, or where the next one runs. */
@@ -281,6 +373,7 @@ main(void)
 	}
 	ticks(Svga);
 	ticks(Mcga);
+	lags();
 #ifndef _WIN32
 	requests();
 #endif

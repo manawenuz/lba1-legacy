@@ -18,7 +18,8 @@ SANITIZE=
 # LBATMP holds the game's files, the records, the downloads and the
 # tools, by default ../lba1-tmp beside the tree, and the scripts the
 # recipes run read it from the environment. GAMEDIR is the game's
-# directory there, the PC CD's LBA. The recipes' PWD is the tree's path
+# directory there, the PC CD's LBA. LBAISO holds the CDs' images, by
+# default ../iso beside the tree. The recipes' PWD is the tree's path
 # as make has it, CURDIR, which gcc records as the build's directory and
 # mk/port.mk's map takes out, where a symbolic link leading to the tree
 # gave the shell's another path.
@@ -27,6 +28,7 @@ override LBATMP:=$(abspath $(LBATMP))
 export LBATMP
 export PWD:=$(CURDIR)
 GAMEDIR=$(LBATMP)/pc/LBA
+LBAISO?=../iso
 
 # TARGETS lists the targets, each named as its directory.
 TARGETS=\
@@ -104,7 +106,7 @@ usage::
 	@echo 'the tree:'
 	@echo '  oracles      build the oracles into build/oracle'
 	@echo '  asan         build asmoracle-asan, asmoracle under AddressSanitizer, into build/oracle'
-	@echo "  oraclecheck  run the oracle on the game's LBA.EXE"
+	@echo "  oraclecheck  run the oracles on the game's files"
 	@echo "  lint         check the tree's rules a program can"
 	@echo "  defs         make the game's .def files again (tools/defs)"
 	@echo '  clean        remove build/ and dist/'
