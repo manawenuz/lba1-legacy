@@ -166,8 +166,8 @@ same "$what"
 opl3 0 "$what"
 untouched gamecfg "$what"
 
-# a copy of the program beside its lba.cfg, whose music asks for the
-# OPL3's timbres
+# a copy of the program beside its lba.cfg, whose WideScreen ON shows the
+# record's display, 640x480, and whose music asks for the OPL3's timbres
 what='with lba.cfg beside the program'
 alone besidé
 cp "$(dirname -- "$exe")/lba.cfg" besidé/

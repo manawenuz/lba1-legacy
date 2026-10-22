@@ -23,13 +23,14 @@ enum
 typedef struct Vga Vga;
 
 /*
- * the video card as a linear frame buffer shows it: its memory, 640 by
- * 480, of which mode 13h shows 320 by 200, its DAC of 6-bit values, and
- * its mode
+ * the video card as a linear frame buffer shows it: its memory, made
+ * for Wide_X by Screen_Y (video.c), of which the mode shows Screen_X by
+ * Screen_Y, or 320 by 200 in mode 13h, its DAC of 6-bit values, and its
+ * mode
  */
 struct Vga
 {
-	uint8_t	vram[640*480];
+	uint8_t	*vram;
 	uint8_t	dac[256][3];
 	int	mode;
 };
@@ -50,6 +51,10 @@ extern uint8_t	lbacfg[];
 typedef struct Image Image;
 
 extern Vga	vga;	/* the video card (video.c) */
+extern int32_t	Wide_X;	/* the widest screen the run takes, the display's shape (video.c) */
+extern int32_t	Screen_X;	/* the screen's width, 640 or Wide_X (video.c) */
+extern int32_t	Screen_Y;	/* its height, 480 */
+extern int32_t	FlagWideScreen;	/* WideScreen ON: the screen Wide_X wide (video.c) */
 extern int32_t	FlagFullScreen;	/* the screen on the whole display, LbaWinFullScreen's (video.c) */
 extern uint8_t	PalEntries[768];	/* the palette Palette last set, which SkipLogo fades (video.c) */
 extern uint16_t	AsciiMode;	/* the keys passed to the BIOS's buffer too, for GetAscii (keyb.c) */

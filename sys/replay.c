@@ -32,6 +32,11 @@
  * made so far, the sum of the period's. The halves can be written too
  * (waveto), raw, 16-bit stereo at their rate, and the chip's samples, at
  * its rate (musicto).
+ *
+ * FEATURE: a record keeps the display its run took, "# display WxH"
+ * after its first line, which the wide screen takes its shape from, and
+ * a replay takes it, a record made before that line replaying as on a
+ * display of 640x480. The port's own.
  */
 
 static FILE *rec;
@@ -113,6 +118,18 @@ recordinput(char *file)
 }
 
 /*
+ * The display w by h the run takes, its window placed, written into the
+ * record before any input.
+ */
+void
+recorddisplay(int w, int h)
+{
+	if (rec == NULL)
+		return;
+	fprintf(rec, "# display %dx%d\n", w, h);
+}
+
+/*
  * The next input played, or the end where the record stops short. The
  * run ended at the top of the last line's pump, so the pump before asks
  * for the end.
@@ -123,9 +140,11 @@ next(void)
 	char line[128], kind;
 	uint64_t p;
 	unsigned v;
-	int n;
+	int n, w, h;
 
 	while (fgets(line, sizeof line, play) != NULL) {
+		if (sscanf(line, "# display %dx%d", &w, &h) == 2)
+			setdisplay(w, h);
 		if (line[0] == '#' || line[0] == '\n' || line[0] == '\r')
 			continue;
 		v = 0;
@@ -148,6 +167,7 @@ playinput(char *file)
 	if (play == NULL)
 		fatal("cannot open %s", file);
 	next();
+	setdisplay(640, 480);
 }
 
 int
@@ -327,8 +347,8 @@ summed(uint32_t n, uint64_t t)
 	uint8_t m;
 	int w, h;
 
-	w = vga.mode == Mcga ? 320 : 640;
-	h = vga.mode == Mcga ? 200 : 480;
+	w = vga.mode == Mcga ? 320 : Screen_X;
+	h = vga.mode == Mcga ? 200 : Screen_Y;
 	if (sums != NULL) {
 		m = vga.mode;
 		s = crc(0, vga.vram, (size_t)w*h);

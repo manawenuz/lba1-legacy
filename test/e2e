@@ -3,7 +3,7 @@
 # e2e: record the port playing a scenario, and replay the records to
 # check that a build shows the same screens and leaves the same files.
 #
-#     test/e2e record [-f dir] [-c cd]... [-g game]... [-k 'key: value']... [-s scenario] [-x exe] name
+#     test/e2e record [-f dir] [-c cd]... [-g game]... [-k 'key: value']... [-s scenario] [-D WxH] [-x exe] name
 #     test/e2e check [-x exe] [name...]
 #     test/e2e keep [-x exe] [name...]
 #     test/e2e derive [-c cd]... [-g game]... [-k 'key: value']... [-x exe] from name
@@ -54,7 +54,10 @@
 # key of -k set in their lba.cfg: the replay must show from's screens,
 # the sound alone changing, and its sums and the files it left are kept
 # as name's reference. E2E, if set, names the records' directory in
-# place of $LBATMP/e2e.
+# place of $LBATMP/e2e. A record keeps the display it was made on, which
+# its replays take, so that the wide screen has the record's width on
+# every display: record's -D makes it as on a display of WxH, the
+# Xephyr's otherwise.
 
 set -Eeuo pipefail
 
@@ -69,7 +72,7 @@ CD0=pc		# the CD a record plays on by default, in $LBATMP
 GAME0=pc/LBA	# its game's directory
 
 usage() {
-	echo "usage: e2e record [-f dir] [-c cd]... [-g game]... [-k 'key: value']... [-s scenario] [-x exe] name" >&2
+	echo "usage: e2e record [-f dir] [-c cd]... [-g game]... [-k 'key: value']... [-s scenario] [-D WxH] [-x exe] name" >&2
 	echo "       e2e check [-x exe] [name...]" >&2
 	echo "       e2e keep [-x exe] [name...]" >&2
 	echo "       e2e derive [-c cd]... [-g game]... [-k 'key: value']... [-x exe] from name" >&2
@@ -94,6 +97,7 @@ fixture=
 cdirs=()
 gdirs=()
 scenario=
+display=()
 lines=()
 exe=$REPO/build/linux-amd64-gcc/lba
 while (( $# )); do
@@ -102,6 +106,7 @@ while (( $# )); do
 	-c) cdirs+=("${2:?}"); shift 2 ;;
 	-g) gdirs+=("${2:?}"); shift 2 ;;
 	-s) scenario=${2:?}; shift 2 ;;
+	-D) [[ ${2:-} =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || usage; display=(-D "$2"); shift 2 ;;
 	-k) [[ ${2:-} =~ ^[A-Za-z][A-Za-z0-9_]*: ]] || usage; lines+=("$2"); shift 2 ;;
 	-x) exe=$(cd -- "$(dirname -- "${2:?}")" && pwd)/$(basename -- "$2"); shift 2 ;;
 	-*) usage ;;
@@ -117,6 +122,7 @@ dll=$(dirname -- "$exe")/SDL3.dll
 (( ${#gdirs[@]} == 0 )) || [[ $cmd == record || $cmd == derive ]] || usage
 [[ -z $fixture || $cmd == record ]] || usage
 [[ -z $scenario || $cmd == record ]] || usage
+(( ${#display[@]} == 0 )) || [[ $cmd == record ]] || usage
 (( ${#lines[@]} == 0 )) || [[ $cmd == record || $cmd == derive ]] || usage
 (( ${#gdirs[@]} )) || gdirs=("$GAME0")
 if [[ $cmd == record || $cmd == derive ]]; then
@@ -296,7 +302,7 @@ record() {
 	done
 	stage "$RUN/prog" lba
 	SDL_AUDIO_DRIVER=dummy "$TOOLS/xkeys" -c lba -o "$LBATMP/cap/e2e/$name" "$keys" "$RUN/prog/lba" \
-		"${args[@]}" -p "$RUN/pref" -r "$E2E/$name.in" -s "$E2E/$name.sums"
+		"${args[@]}" "${display[@]}" -p "$RUN/pref" -r "$E2E/$name.in" -s "$E2E/$name.sums"
 	left "$RUN/pref" "$E2E/$name.out"
 	echo "$name: recorded, $(screens "$E2E/$name.sums") screens, $(outfiles "$E2E/$name.out" | wc -l) files"
 }

@@ -43,8 +43,20 @@ LONG	WorldZCube = 0	;
 WORD	XpOrgw ;
 WORD	YpOrgw ;
 
+#ifdef	DOS
 #define	NB_COLON	28
 #define	MAX_BRICK	150
+#else
+/*
+ * FEATURE: a column of 24 pixels for each of the widest screen's, 1704
+ * pixels, and room in each for the bricks of a diagonal of the grid
+ * that its 480 lines show: on each of the 25 levels, cells 24 lines
+ * apart, 22 at most within the -38 to 479 AffBrickBlock takes. The
+ * port's own.
+ */
+#define	NB_COLON	((1704+24)/24+1)
+#define	MAX_BRICK	(22*25)
+#endif
 
 WORD	NbBrickColon[NB_COLON] ;
 
@@ -577,8 +589,8 @@ void	DrawOverBrick( WORD xm, WORD ym, WORD zm )
 	WORD		col, i ;
 	WORD		startcol, endcol ;
 
-	startcol = (ClipXmin+24)/24-1 ;
-	endcol = (ClipXmax+24)/24 ;
+	startcol = (BRICKX(ClipXmin)+24)/24-1 ;
+	endcol = (BRICKX(ClipXmax)+24)/24 ;
 
 	for( col = startcol; col <= endcol; col++ )
 	{
@@ -594,7 +606,7 @@ void	DrawOverBrick( WORD xm, WORD ym, WORD zm )
 			{
 			if( (ptrlbc->Xm+ptrlbc->Zm) > (xm+zm) )
 			{
-				CopyMask( ptrlbc->Brick, col*24-24, ptrlbc->Ys, BufferMaskBrick, Screen ) ;
+				CopyMask( ptrlbc->Brick, col*24-24+COLONNE_X, ptrlbc->Ys, BufferMaskBrick, Screen ) ;
 			}
 			}
 			}
@@ -647,8 +659,8 @@ void	DrawOverBrick3( WORD xm, WORD ym, WORD zm )
 	WORD		col, i ;
 	WORD		startcol, endcol ;
 
-	startcol = (ClipXmin+24)/24-1 ;
-	endcol = (ClipXmax+24)/24 ;
+	startcol = (BRICKX(ClipXmin)+24)/24-1 ;
+	endcol = (BRICKX(ClipXmax)+24)/24 ;
 
 	for( col = startcol; col <= endcol; col++ )
 	{
@@ -666,13 +678,13 @@ void	DrawOverBrick3( WORD xm, WORD ym, WORD zm )
 			if( (ptrlbc->Zm == zm)
 			AND (ptrlbc->Xm == xm) )
 			{
-				CopyMask( ptrlbc->Brick, col*24-24, ptrlbc->Ys, BufferMaskBrick, Screen ) ;
+				CopyMask( ptrlbc->Brick, col*24-24+COLONNE_X, ptrlbc->Ys, BufferMaskBrick, Screen ) ;
 			}
 
 			if( (ptrlbc->Zm > zm)
 			OR  (ptrlbc->Xm > xm) )
 			{
-				CopyMask( ptrlbc->Brick, col*24-24, ptrlbc->Ys, BufferMaskBrick, Screen ) ;
+				CopyMask( ptrlbc->Brick, col*24-24+COLONNE_X, ptrlbc->Ys, BufferMaskBrick, Screen ) ;
 			}
 
 			}
@@ -703,14 +715,14 @@ void	AffBrickBlock( LONG block, LONG brick, LONG x, LONG y, LONG z )
 	{
 		Map2Screen( x-StartXCube, y-StartYCube, z-StartZCube )	;
 
-		if( XScreen >= -24
-		AND XScreen < 640
+		if( XScreen >= COLONNE_X-24
+		AND XScreen < LARGEUR_ECRAN
 		AND YScreen >= -38
-		AND YScreen < 480 )
+		AND YScreen < HAUTEUR_ECRAN )
 		{
 			AffGraph( numbrick-1, XScreen, YScreen, BufferBrick ) ;
 
-			col = (XScreen+24)/24 ; /* 48 / 2 colonne intercalée */
+			col = (BRICKX(XScreen)+24)/24 ; /* 48 / 2 colonne intercalée */
 
 			nb = NbBrickColon[col] ;
 			if( nb < MAX_BRICK )

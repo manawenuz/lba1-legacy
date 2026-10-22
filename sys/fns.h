@@ -73,6 +73,11 @@ uint32_t	memleft(void*);
 /* video.c */
 void	videoinit(void);
 int32_t	SetFullScreen(int32_t);
+void	pushscreen(void);
+void	pushwindow(void);
+void	poparea(void);
+void	windowpicture(void*);
+void	writewide(void*);
 void	WriteFullScreen(void);
 void	PalMulti(int16_t, int16_t, uint8_t*);
 
@@ -90,6 +95,10 @@ NORETURN void	portexit(int);
 uint64_t	sdlnanos(void);
 void	sdlsleep(uint64_t);
 void	sdlshow(void);
+void	sdldesktop(int*, int*);
+void	setdisplay(int, int);
+void	sdlscreen(void);
+void	sdlsize(void);
 void	sdlclose(void);
 void	sdlfullscreen(int);
 void	sdlpoll(void);
@@ -101,6 +110,9 @@ void	sdlcdgain(float);
 void	sdlmidi(int16_t*, int, int);
 void	sdlmidigain(float);
 void	sdllate(void);
+
+/* wide.c */
+int32_t	screenwidth(int, int);
 
 /* timer.c */
 void	clockinit(void);
@@ -121,6 +133,7 @@ void	cdtick(uint64_t);
 
 /* replay.c */
 void	recordinput(char*);
+void	recorddisplay(int, int);
 void	playinput(char*);
 int	playing(void);
 void	keyin(int);
@@ -243,5 +256,6 @@ int	lbamain(int, char**);
 unsigned char*	Def_ReadString(unsigned char*, unsigned char*);
 int32_t	Def_ReadValue2(unsigned char*, unsigned char*, int32_t*);
 int32_t	Def_WriteValue(unsigned char*, unsigned char*, int32_t);
+int32_t	Def_WriteString(unsigned char*, unsigned char*, unsigned char*);
 void	ReadLbaWinSettings(void);
 uint32_t	Load(char*, void*);

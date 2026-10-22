@@ -41,28 +41,52 @@
  * refuses to open leaves it as it is, and so does one written while
  * prefdir refuses to be listed, and one written in a file put in
  * prefdir during the run keeps its other keys. Then LbaWin's settings,
- * as lib386/lib_sys/settings.c reads, forces and writes them. The
- * numbers of the option menu's Advanced Options, as gamekey reads them,
- * an odd one taking the default. First, the port's keys as readplatform
- * reads them, and the game's own keys, SkipLogo and the Advanced
- * Options', as gamekey reads them for sources/perso.c, from
- * sys/lba.cfg, shipped beside the program and held as its text, each
- * named there, and from the CD's LBA.CFG, which leaves them out: the
- * same values, the code's defaults being the shipped file's.
+ * as lib386/lib_sys/settings.c reads, forces and writes them, and the
+ * switch WideScreen with its default. The numbers of the option menu's
+ * Advanced Options, as gamekey reads them, an odd one taking the
+ * default. First, the port's keys as readplatform reads them, and the
+ * game's own keys, SkipLogo and the Advanced Options', as gamekey reads
+ * them for sources/perso.c, from sys/lba.cfg, shipped beside the
+ * program and held as its text, each named there, and from the CD's
+ * LBA.CFG, which leaves them out: the same values, the code's defaults
+ * being the shipped file's.
  */
 
 void	setdirs(char*, char**, int, char**, int);
 void	setwriter(void (*)(int));
 int	bindtext(int, char*, const char*, char*, int);
+int	readswitch(char*, char*, int);
 void	readplatform(char*);
 char*	gamekeyname(int);
 
 
 char	PathConfigFile[260];	/* sys/sys.c's, which cfgtest leaves out */
+int32_t	FlagWideScreen;	/* sys/video.c's */
 int32_t	FlagFullScreen = 1;	/* sys/video.c's, TLBA1C.exe 0x818854's value */
 
 static char *pref;
 static int fails;
+
+/*
+ * A line of lba.cfg, the switch read and its default, and what
+ * readswitch gives: 1 for ON, 0 for OFF, the default for a missing key
+ * or an empty value, -1 for any other value
+ */
+static struct {
+	char	*line;
+	char	*key;
+	int	dflt;
+	int	v;
+} switches[] = {
+	{"WideScreen: ON\r\n", "WideScreen", 1, 1},
+	{"widescreen: off\r\n", "WideScreen", 1, 0},
+	{"WideScreen: on  \r\n", "WideScreen", 1, 1},
+	{"SkipLogo: OFF\r\n", "WideScreen", 1, 1},	/* missing */
+	{"WideScreen:\r\n", "WideScreen", 1, 1},
+	{"WideScreen: auto\r\n", "WideScreen", 1, -1},
+	{"WideScreen: 960x540\r\n", "WideScreen", 1, -1},
+	{"WideScreen: 1\r\n", "WideScreen", 1, -1},
+};
 
 /* A line of lba.cfg, the number of the Advanced Options read, and what gamekey gives. */
 static struct {
@@ -233,6 +257,20 @@ text(char *name, char *want)
 }
 
 static void
+onoff(int i)
+{
+	int v;
+
+	put("O.CFG", switches[i].line);
+	v = readswitch("O.CFG", switches[i].key, switches[i].dflt);
+	if (v == switches[i].v)
+		return;
+	fprintf(stderr, "cfgtest: %s in \"%.*s\": %d where %d was due\n", switches[i].key,
+		(int)strcspn(switches[i].line, "\r\n"), switches[i].line, v, switches[i].v);
+	fails++;
+}
+
+static void
 number(int i)
 {
 	int32_t v;
@@ -278,7 +316,7 @@ longcase(void)
 
 /* The port's keys, in readplatform's order */
 static char *names[] = {
-	"LbaWinSettings", "LbaWinFullScreen",
+	"LbaWinSettings", "LbaWinFullScreen", "WideScreen",
 };
 
 /* readplatform's values for the configuration file name into v, in names' order */
@@ -289,6 +327,7 @@ platform(char *name, int32_t *v)
 	readplatform(name);
 	v[0] = LbaWinSettings;
 	v[1] = FlagFullScreen;
+	v[2] = FlagWideScreen;
 }
 
 /* key named in sys/lba.cfg, and its value a where the CD's LBA.CFG leaves it out the same as b, sys/lba.cfg's */
@@ -497,6 +536,12 @@ main(int argc, char **argv)
 	ReadLbaWinSettings();
 	setting(194);	/* the fades off */
 
+	put("W.CFG", "WideScreen: ON\r\nOther: auto\r\n");
+	str("W.CFG", "WideScreen", "ON");
+	str("W.CFG", "Other", "auto");
+
+	for (i = 0; i < (int)(sizeof switches / sizeof switches[0]); i++)
+		onoff(i);
 	for (i = 0; i < (int)(sizeof numbers / sizeof numbers[0]); i++)
 		number(i);
 
