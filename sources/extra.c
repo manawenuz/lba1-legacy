@@ -600,6 +600,10 @@ void	InitSpecial(	WORD x, WORD y, WORD z, WORD num )
 {
 	T_EXTRA	*ptrextra ;
 	WORD	n ;
+#ifndef	DOS
+	WORD	alpha ;
+	WORD	beta ;
+#endif
 
 	ptrextra = ListExtra ;
 
@@ -624,7 +628,14 @@ void	InitSpecial(	WORD x, WORD y, WORD z, WORD num )
 				ptrextra->PosY = y ;
 				ptrextra->PosZ = z ;
 
+#ifdef	DOS
 				InitFly( ptrextra, Rnd(256)+128, Rnd(1024), 50, 20 ) ;
+#else
+				/* Watcom evaluates a call's arguments from the last */
+				beta = Rnd(1024) ;
+				alpha = Rnd(256)+128 ;
+				InitFly( ptrextra, alpha, beta, 50, 20 ) ;
+#endif
 
 				ptrextra->HitForce = 0 ;
 

@@ -85,7 +85,7 @@ jobs:
         archive: false
         if-no-files-found: error
 
-  # The tree's rules.
+  # The tree's rules, and the files the tools write written again.
   lint:
     runs-on: ubuntu-latest
     container: quay.io/fedora/fedora:latest # zizmor: ignore[unpinned-images] the latest Fedora, by choice
@@ -93,7 +93,7 @@ jobs:
     steps:
     - name: dnf install
       run: |
-        set -- --setopt=install_weak_deps=False --setopt=minrate=1M make git-core python3 ShellCheck
+        set -- --setopt=install_weak_deps=False --setopt=minrate=1M make gcc glibc-devel.i686 git-core diffutils python3 ShellCheck
         for i in 1 2 3; do
           timeout 5m dnf -y install --downloadonly "$@" && break
           echo "dnf install: try $i failed" >&2
@@ -107,6 +107,8 @@ jobs:
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
     - name: make lint
       run: make lint
+    - name: make defs
+      run: make defs && git diff --exit-code
 
   # The workflow read by actionlint and zizmor.
   actions:

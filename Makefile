@@ -56,7 +56,7 @@ DATE=1994-10-14T10:43:15Z
 unexport OS ARCH CC FIXES
 
 .DELETE_ON_ERROR:
-.PHONY: usage fetch all dist test check lint clean
+.PHONY: usage fetch all dist test check lint defs clean
 
 # usage lists the goals.
 usage::
@@ -76,7 +76,26 @@ usage::
 	@echo ''
 	@echo 'the tree:'
 	@echo "  lint         check the tree's rules a program can"
+	@echo "  defs         make the game's .def files again (tools/defs)"
 	@echo '  clean        remove build/ and dist/'
+
+# The game's modules whose .def files make defs writes.
+DEFS=\
+	ambiance\
+	diskfunc\
+	extra\
+	fiche\
+	flipbox\
+	gamemenu\
+	gerelife\
+	geretrak\
+	grille\
+	holomap\
+	incrust\
+	message\
+	object\
+	perso\
+	playfla\
 
 # The rules: the tools make fetches and the game for DOS by the 1994
 # compilers.
@@ -85,15 +104,21 @@ include mk/watcom.mk
 
 # lint holds the tree's text in UTF-8, its literals in code page 437
 # (tools/encoding.py), and tools/lint.py's rules: the tree's text, the
-# new C in the layout of The Practice of Programming and the Python
-# tools, on the standard library alone. Its shell scripts are clean
-# under shellcheck.
+# new C in the layout of The Practice of Programming, one random number
+# drawn a statement, and the Python tools, on the standard library
+# alone. Its shell scripts are clean under shellcheck.
 lint:
 	python3 -I tools/encoding.py check
-	python3 -I tools/lint.py -c $(wildcard sys/*.c dos/*.h)\
+	python3 -I tools/lint.py -c $(wildcard sys/*.c sys/*.h dos/*.h)\
+		-r $$(git ls-files -co --exclude-standard '*.c')\
 		-p $$(git ls-files -co --exclude-standard '*.py')\
 		-- $$(git ls-files -co --exclude-standard)
 	shellcheck -S warning $$(git grep -l --untracked '^#!/usr/bin/env bash')
+
+# defs makes each module's .def again, the prototypes of the functions
+# it defines (tools/defs, tools/mkdefs.py), into build/defs first.
+defs:
+	tools/defs -o build/defs $(DEFS)
 
 # clean removes what make built.
 clean:
