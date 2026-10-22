@@ -21,6 +21,7 @@ enum
 	Height = 480,
 	Ext = 0x100,	/* an extended key: E0 before its code */
 	Up = 0x80,	/* a key's release, its code's top bit */
+	Kw = 0x2C,	/* W on AZERTY, the game's K_W */
 	Drift = 5000,	/* the most steer nudges a stream's rate, in millionths */
 	Screen = 16683,	/* us, a frame of the screen */
 	Dry = 2000,	/* us, the most a stream run dry still holds */
@@ -842,6 +843,27 @@ sdlshow(void)
 }
 
 /*
+ * FEATURE: the action key, W, a virtual key as LbaWin's and the
+ * Classic's are. With LbaWinSettings's 4 set, the key that types W in
+ * the keyboard's layout gives the game K_W, W's code on AZERTY, and the
+ * key in that place, where it types another letter, the code of W's
+ * place: the two trade codes. Taken from LbaWin 0.7.4 and the Classic
+ * 3.2.3.
+ */
+static int
+actionkey(int c, SDL_Keycode k)
+{
+	if (k == SDLK_W)
+		return Kw;
+	if (c == Kw)
+		return xt[SDL_GetScancodeFromKey(SDLK_W, NULL)];
+	return c;
+}
+
+/* The code a key held down gave, which its repeats and its release give too, whatever the layout has become. */
+static int held[SDL_SCANCODE_COUNT];
+
+/*
  * A key as the keyboard sends it: E0 first for an extended one, the top
  * bit set on release, and the BIOS's word for one that types no
  * character. The characters come as text (text).
@@ -853,7 +875,9 @@ key(const SDL_KeyboardEvent *e)
 	int c, i;
 
 	sc = e->scancode;
-	c = xt[sc];
+	if (e->down && !e->repeat)
+		held[sc] = LbaWinSettings & 4 ? actionkey(xt[sc], e->key) : xt[sc];
+	c = held[sc];
 	if (c == 0)
 		return;
 	if (c & Ext)
