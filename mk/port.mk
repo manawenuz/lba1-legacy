@@ -157,7 +157,7 @@ INPUTTEST=\
 	sys/cdimage.o\
 
 # cfgtest: lba.cfg's reading and writing, through the port's files, its
-# switches and LbaWin's settings.
+# switches, LbaWin's settings and the music's sources it asks for.
 CFGTEST=\
 	test/cfgtest.o\
 	lib386/lib_sys/def_file.o\

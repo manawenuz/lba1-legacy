@@ -228,6 +228,39 @@ memleft(void *v)
 }
 
 void
+pstrackstop(void)
+{
+}
+
+int
+pstrackplaying(void)
+{
+	return 0;
+}
+
+void
+pstrackvolume(int32_t v)
+{
+	USED(v);
+}
+
+void
+pstrackfade(uint32_t ms)
+{
+	USED(ms);
+}
+
+void
+pstrackpause(void)
+{
+}
+
+void
+pstrackresume(void)
+{
+}
+
+void
 sdlmidi(int16_t *b, int n, int hz)
 {
 	USED(b);

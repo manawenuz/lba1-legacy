@@ -901,6 +901,8 @@ enum
 	Swave,
 	Smidi,
 	Scd,
+	/* FEATURE: the PlayStation's track in the XMIDI's place, at the CD's gain. Taken from the PlayStation. */
+	Sps,
 	Nsound,
 };
 
@@ -912,6 +914,7 @@ static Sound sounds[Nsound] = {
 	[Swave] = {.gain = 1, .early = 1},
 	[Smidi] = {.gain = 1, .early = 1, .floor = Quiet},
 	[Scd] = {.gain = 1, .early = Ahead, .floor = -1},
+	[Sps] = {.gain = 1, .early = Ahead, .floor = -1},
 };
 static uint64_t nosound;	/* SDL's ticks before which no device is tried, 0 as one comes */
 static uint32_t silence[1024];
@@ -1166,11 +1169,25 @@ sdlcdstop(void)
 	stop(&sounds[Scd]);
 }
 
-/* sdlcdgain: the mixer chip's gain on the CD. */
+/* sdlcdgain: the mixer chip's gain on the CD, the PlayStation's tracks' too. */
 void
 sdlcdgain(float g)
 {
 	gain(&sounds[Scd], g);
+	gain(&sounds[Sps], g);
+}
+
+/* sdlpstrack: n bytes of the PlayStation's track, a frame, at 44100 Hz. */
+void
+sdlpstrack(const void *buf, int n)
+{
+	play(&sounds[Sps], buf, n, 44100, 2);
+}
+
+void
+sdlpstrackstop(void)
+{
+	stop(&sounds[Sps]);
 }
 
 /*

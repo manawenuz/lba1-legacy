@@ -88,6 +88,8 @@ void	TakeScreenShot(void);
 /* modes.c */
 int	readmode(char*, char*, char**);
 int	readswitch(char*, char*, int);
+int32_t	automode(char*);
+int32_t	musicmode(char*, char*);
 void	readplatform(char*, int*);
 int32_t	gamekey(char*, char*);
 char*	gamekeyname(int);
@@ -120,6 +122,8 @@ void	sdlwavegain(float);
 void	sdlcd(const void*, int);
 void	sdlcdstop(void);
 void	sdlcdgain(float);
+void	sdlpstrack(const void*, int);
+void	sdlpstrackstop(void);
 void	sdlmidi(int16_t*, int, int);
 void	sdlmidigain(float);
 void	sdllate(void);
@@ -147,6 +151,12 @@ int32_t	SetDisplaySync(int32_t);
 
 /* cd.c */
 void	cdtick(uint64_t);
+void	pstrackstop(void);
+int	pstrackplaying(void);
+void	pstrackvolume(int32_t);
+void	pstrackfade(uint32_t);
+void	pstrackpause(void);
+void	pstrackresume(void);
 
 /* replay.c */
 void	recordinput(char*);
@@ -163,6 +173,7 @@ void	shotat(uint32_t, uint32_t, uint32_t);
 void	summed(uint32_t, uint64_t);
 void	summedwave(uint64_t, const uint32_t*, int);
 void	summedcd(uint64_t, const uint8_t*, int);
+void	summedpstrack(uint64_t, uint8_t*, int);
 void	summedmidi(uint64_t, int16_t*, int);
 void	waveto(char*);
 void	musicto(char*);

@@ -6,6 +6,62 @@
 #include "fns.h"
 
 /*
+ * FEATURE: the music's sources, lba.cfg's MusicTracks for the tunes the
+ * game asks of the CD and MusicJingles for those it asks of the XMIDI,
+ * each a word among the names of its modes, in the order of their
+ * numbers, Auto last and the default: the first of the part's sources
+ * the CD holds, taken once at the start. The port's own.
+ */
+
+int32_t	MusicTracks;
+int32_t	MusicJingles;
+
+char	*tracknames[] = {"CD", "Midi", "Auto", NULL};
+char	*jinglenames[] = {"Midi", "PlayStation", "Auto", NULL};
+
+/*
+ * A source Auto takes, its mode, where the CD holds its file, the one
+ * the mode plays for the first tune of its part (tune 1 for the tracks,
+ * tune 0 for the jingles), NULL for the XMIDI, always there.
+ */
+typedef struct Source Source;
+struct Source
+{
+	int32_t	mode;
+	char	*file;
+};
+
+/* The tracks' sources in Auto's order: the CD's tracks, the XMIDI. */
+static Source tracksources[] = {
+	{Tcd, "D:\\TRACK02.WAV"},
+	{Tmidi, NULL},
+};
+
+/*
+ * The jingles' sources in Auto's order: the PlayStation's recordings
+ * (tune 0's J08MID), the XMIDI.
+ */
+static Source jinglesources[] = {
+	{Jplaystation, "D:\\JINGLES\\J08MID.WAV"},
+	{Jmidi, NULL},
+};
+
+/* A part of the music: its key, its modes' names, Auto's mode and its sources */
+typedef struct Part Part;
+struct Part
+{
+	char	*key;
+	char	**names;
+	int32_t	any;
+	Source	*sources;
+};
+
+static Part parts[] = {
+	{"MusicTracks", tracknames, Tauto, tracksources},
+	{"MusicJingles", jinglenames, Jauto, jinglesources},
+};
+
+/*
  * readmode: the mode key gives in file, the index of its value among
  * names, the case ignored: 0 if the key is missing or empty, -1 for any
  * other value.
@@ -42,6 +98,78 @@ readswitch(char *file, char *key, int dflt)
 	if (m < 0)
 		return -1;
 	return m == 2;
+}
+
+static Part*
+part(char *key)
+{
+	Part *p;
+
+	for (p = parts; p < parts + nelem(parts); p++)
+		if (strcmp(p->key, key) == 0)
+			return p;
+	fatal("no music's part %s", key);
+	return NULL;
+}
+
+/*
+ * Whether the CD holds file where the players look for it: a host's
+ * file of one byte or more, or an image's sound, the one file of an
+ * image they read.
+ */
+static int
+holds(char *file)
+{
+	char path[1024];
+	Image *img;
+	int32_t num;
+	uint32_t first, n;
+
+	if (readpath(file, path, sizeof path) == 0)
+		return FileSize(file) != 0;
+	return cdtrack(file, &img, &num, &first, &n) == 0;
+}
+
+/* automode: the mode Auto takes for key's part, the first source the CD holds. */
+int32_t
+automode(char *key)
+{
+	Source *s;
+
+	for (s = part(key)->sources; s->file != NULL; s++)
+		if (holds(s->file))
+			break;
+	return s->mode;
+}
+
+/*
+ * musicmode: the mode key gives in file, as readmode reads it, and Auto,
+ * the default, where the key is missing or empty, and with a line saying
+ * so for a value none of its names: Auto's taken among its sources, with
+ * a line.
+ */
+int32_t
+musicmode(char *file, char *key)
+{
+	Part *p;
+	char *s;
+	int m, i;
+
+	p = part(key);
+	s = (char*)Def_ReadString((unsigned char*)file, (unsigned char*)key);
+	m = s == NULL || *s == '\0' ? p->any : readmode(file, key, p->names);
+	if (m < 0) {
+		fprintf(stderr, "lba: %s: %s %s: none of %s", file, key, s, p->names[0]);
+		for (i = 1; p->names[i] != NULL; i++)
+			fprintf(stderr, "%s%s", p->names[i+1] == NULL ? " or " : ", ", p->names[i]);
+		fprintf(stderr, ", %s taken\n", p->names[p->any]);
+		m = p->any;
+	}
+	if (m == p->any) {
+		m = automode(key);
+		fprintf(stderr, "lba: %s Auto: %s\n", key, p->names[m]);
+	}
+	return m;
 }
 
 /*
@@ -162,6 +290,12 @@ readplatform(char *name, int *sync)
 	 * takes its shape from that display. Taken from the Classic 3.2.3.
 	 */
 	Def_ReadValue2((unsigned char*)name, (unsigned char*)"DesiredDisplayNum", &DesiredDisplayNum);
+	/*
+	 * FEATURE: the music's sources, the CD's tunes from MusicTracks and
+	 * the jingles from MusicJingles. The port's own.
+	 */
+	MusicTracks = musicmode(name, "MusicTracks");
+	MusicJingles = musicmode(name, "MusicJingles");
 	/*
 	 * FEATURE: SmoothScaling, the screen scaled through SDL's linear
 	 * filter with ON, the look of the Classic 3.2.3, which gives its

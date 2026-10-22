@@ -99,6 +99,9 @@ tests() {
 	image "the CD's ISO" "$iso/little_big_adventure_1.iso" "$LBATMP/pc" "$LBATMP/pc"
 	image "the CD's image" "$LBATMP/iso/adeline/ADELINE.CUE" "$LBATMP/pc" "$LBATMP/music/eu"
 	image "GOG's image" "$gog/Speedrun/Windows/LBA.DAT" "$LBATMP/gog/cd" "$LBATMP/gog/cdtracks"
+	image "the PlayStation's image" "$LBATMP/iso/ps/ps.cue" "$ps" "$LBATMP/psmusic"
+	try "the PlayStation's tunes" "$ps/SLES_006.98" "$LBATMP/iso/ps/ps.cue" -- \
+		python3 -I tools/psmusic.py -i "$LBATMP/iso/ps/ps.cue" -c sources/psmusic.c
 	try "the scripts' rewritten places" "$game" "$ps" -- \
 		python3 -I tools/patches.py -g "$game" -p "$ps" -c sources/patch.c
 	try "the grids' fixes" "$game" "$LBATMP/gog/cd" "$gog" -- \
