@@ -84,6 +84,8 @@ int	cdmount(char*, char*, int);
 void	meminit(void);
 void*	Malloc(int32_t);
 void*	HostMalloc(int32_t);
+uint32_t	memoffset(const void*);
+void*	mempointer(uint32_t);
 void	Free(void*);
 uint32_t	memleft(void*);
 

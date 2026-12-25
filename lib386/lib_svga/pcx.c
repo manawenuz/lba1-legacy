@@ -58,7 +58,7 @@ struct ffblk ffblk;
 
 long int col,row;
 
-short int index = 0	;
+short int pcx_index = 0	;
 
 #define	SIZE_BUF	2048L
 
@@ -86,13 +86,13 @@ void	line_out( UBYTE	*pts )
 /*--------------------------------------------------------------------------*/
 UBYTE	next_char( ULONG fd, UBYTE *pt)
 {
-	if ( index == SIZE_BUF )
+	if ( pcx_index == SIZE_BUF )
 	{
-		index = 0		;
+		pcx_index = 0		;
 		Read( fd, pt, SIZE_BUF );
 	}
 
-	return(pt[index++])	;
+	return(pt[pcx_index++])	;
 }
 
 /*══════════════════════════════════════════════════════════════════════════*
@@ -122,7 +122,7 @@ void	Load_Pcx(char *file_name, UBYTE *screen, UBYTE *tabcol)
 
 	Seek( fd, 128L, SEEK_START )	;
 
-	index = SIZE_BUF		;/* For Load in next_char */
+	pcx_index = SIZE_BUF		;/* For Load in next_char */
 
 	for ( row=pcx_header.ymin ; row<=pcx_header.ymax ; row++ )
 	{

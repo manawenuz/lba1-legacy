@@ -69,6 +69,11 @@ mapat(uintptr_t a, size_t n)
 {
 	return VirtualAlloc((void*)a, n, MEM_RESERVE|MEM_COMMIT, PAGE_READWRITE);
 }
+static void*
+mapany(size_t n)
+{
+	return VirtualAlloc(NULL, n, MEM_RESERVE|MEM_COMMIT, PAGE_READWRITE);
+}
 #else
 /* n bytes at a, or NULL where mmap gives them elsewhere or not at all */
 static void*
@@ -85,9 +90,17 @@ mapat(uintptr_t a, size_t n)
 	}
 	return p;
 }
+static void*
+mapany(size_t n)
+{
+	void *p;
+
+	p = mmap(NULL, n, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+	return p == MAP_FAILED ? NULL : p;
+}
 #endif
 
-/* memory below 2 GB: the first stretch the host grants from Lowfirst up */
+/* The first stretch the host grants from Lowfirst up, then anywhere. */
 static void*
 lowmap(size_t n)
 {
@@ -97,7 +110,7 @@ lowmap(size_t n)
 	for (a = (uintptr_t)Lowfirst << 20; a + n <= (uintptr_t)2 << 30; a += (uintptr_t)Lowstep << 20)
 		if ((p = mapat(a, n)) != NULL)
 			return p;
-	return NULL;
+	return mapany(n);
 }
 
 /* pool p over the size bytes at base, its first grain kept so that no block is at its start */
@@ -111,17 +124,43 @@ poolinit(Pool *p, uint8_t *base, uint32_t size)
 	p->holes->next = NULL;
 }
 
-/* meminit: the arena, mapped before SDL and its drivers take the low addresses. */
+/* meminit: the arena, mapped before SDL and its drivers take addresses. */
 void
 meminit(void)
 {
 	uint8_t *a;
 
 	a = lowmap(Arenasize + Hostsize);
-	if (a == NULL || (sizeof(void*) > 4 && (uintptr_t)a + Arenasize + Hostsize > (uintptr_t)INT32_MAX))
-		fatal("cannot map %d MB for the game below 2 GB", (Arenasize + Hostsize) >> 20);
+	if (a == NULL)
+		fatal("cannot map %d MB for the game", (Arenasize + Hostsize) >> 20);
 	poolinit(&game, a, Arenasize);
 	poolinit(&host, a + Arenasize, Hostsize);
+}
+
+/* A game's address in 4 bytes, for fields that held a 32-bit pointer. */
+uint32_t
+memoffset(const void *v)
+{
+	uintptr_t a, base;
+
+	if (v == NULL)
+		return 0;
+	a = (uintptr_t)v;
+	base = (uintptr_t)game.base;
+	if (a < base || a - base >= game.size)
+		fatal("game address is outside its memory");
+	return (uint32_t)(a - base) + 1;
+}
+
+/* The game's address held in 4 bytes, with 0 for no address. */
+void*
+mempointer(uint32_t offset)
+{
+	if (offset == 0)
+		return NULL;
+	if (offset - 1 >= game.size)
+		fatal("invalid game address");
+	return game.base + offset - 1;
 }
 
 /* the pool of the block at v */

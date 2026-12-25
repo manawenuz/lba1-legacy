@@ -5,6 +5,9 @@
 #include "../lib_sys/lib_sys.h"
 #include "lib_3d.h"
 
+uint32_t memoffset(const void*);
+void* mempointer(uint32_t);
+
 /*
  * The animations of p_anim.asm. A body with INFO_ANIM keeps, in the
  * block of info that follows its 14 bytes of header and the word of the
@@ -63,19 +66,27 @@ put32(uint8_t *p, uint32_t v)
 
 /*
  * The frame a body comes from, its address in 4 bytes, as the assembly
- * keeps it: the game's memory lies below 2 GB (sys/mem.c), so that a
- * 64-bit host keeps it too.
+ * keeps it. On a 64-bit host it is an offset in the game's arena, which
+ * lets the arena live at any address (sys/mem.c).
  */
 static uint8_t*
 getframe(uint8_t *body)
 {
+#if UINTPTR_MAX > UINT32_MAX
+	return mempointer(get32(body + Info));
+#else
 	return (uint8_t*)(intptr_t)(int32_t)get32(body + Info);
+#endif
 }
 
 static void
 setframe(uint8_t *body, uint8_t *frame)
 {
+#if UINTPTR_MAX > UINT32_MAX
+	put32(body + Info, memoffset(frame));
+#else
 	put32(body + Info, (uint32_t)(uintptr_t)frame);
+#endif
 }
 
 /* The body's first group's animated words, and *n the count of its groups. */

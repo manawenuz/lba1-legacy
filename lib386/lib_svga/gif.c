@@ -92,10 +92,10 @@ unsigned char *last, *stack ;
 
 short int		bits_left = 0, code_size, clear, col_tab_size,
 			linewidth, loc_col_tab_size,
-			newcodes, rows,
+			newcodes, rows, gif_index = 0,
 			slot, top ;
 
-extern	short int	i, end, index ;
+extern	short int	i, end, gif_index ;
 /*
 mode,
 disp_height,
@@ -371,12 +371,12 @@ WORD next_code( LONG fd )
 	{
 		if ( bytes <= 0 )
 		{
-			index = 0			;
+			gif_index = 0			;
 			Read( fd, &bytes, 1L )		;
 			Read( fd, file_buf, (LONG)bytes );
 		}
 
-		b1 = file_buf[index++]	;
+		b1 = file_buf[gif_index++]	;
 
 		if (flag == 1)
 		{

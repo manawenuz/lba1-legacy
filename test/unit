@@ -5,6 +5,7 @@
 #     test/unit dir
 #
 # dir holds a build's programs: a build's directory, which make all
+# LBA_TEST_TMP can put run data under a shorter host path.
 # fills, or the folder CI's Windows runner downloads. Each test of the
 # table below runs from the tree's root with its arguments, DIR among
 # them standing for dir/run/NAME, made empty first, RUN/OTHER for that
@@ -60,7 +61,8 @@ usage() {
 
 (( $# == 1 )) || usage
 [[ -d $1 ]] || { echo "unit: no $1" >&2; exit 1; }
-dir=$(realpath --relative-to="$REPO" -- "$1")
+dir=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$1" "$REPO")
+runroot=${LBA_TEST_TMP:-$dir/run}
 cd -- "$REPO"
 
 # a Windows build's programs end in .exe
@@ -78,7 +80,7 @@ for t in "${tests[@]}"; do
 	name=${args[0]}
 	prog=$dir/$name$exe
 	[[ -x $prog ]] || { echo "unit: no $prog (make test builds it)" >&2; exit 1; }
-	run=$dir/run/$name
+	run=$runroot/$name
 	rm -rf -- "$run" "$run.game"
 	mkdir -p -- "$run"
 	for i in "${!args[@]}"; do
@@ -87,7 +89,7 @@ for t in "${tests[@]}"; do
 			args[i]=$run
 			;;
 		RUN/*)
-			args[i]=$dir/run/${args[i]#RUN/}
+			args[i]=$runroot/${args[i]#RUN/}
 			;;
 		GAME)
 			mkdir -p -- "$run.game"

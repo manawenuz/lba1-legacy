@@ -2,7 +2,7 @@
 # the target that OS, ARCH and CC name, into build/<target>. Plain make
 # lists the goals.
 
-# OS, ARCH and CC name the target: linux or windows, 386 or amd64, and
+# OS, ARCH and CC name the target: linux, macos or windows, 386, amd64 or arm64, and
 # gcc or clang, the game on SDL3, or dos, 386, and openwatcom
 # (OpenWatcom 2) or watcom (Watcom C 9.01 and 9.5, which built
 # LBA.EXE), the 1994 game for DOS. FIXES=1 builds the watcom target with
@@ -36,6 +36,7 @@ TARGETS=\
 	linux-amd64-gcc\
 	linux-386-clang\
 	linux-amd64-clang\
+	macos-arm64-clang\
 	windows-386-gcc\
 	windows-amd64-gcc\
 	dos-386-openwatcom\
@@ -86,7 +87,7 @@ unexport OS ARCH CC FIXES SANITIZE
 
 # usage lists the goals.
 usage::
-	@echo 'usage: make goal ... [OS=linux|windows|dos] [ARCH=386|amd64]'
+	@echo 'usage: make goal ... [OS=linux|macos|windows|dos] [ARCH=386|amd64|arm64]'
 	@echo '                     [CC=gcc|clang|openwatcom|watcom] [FIXES=1] [SANITIZE=ubsan|asan]'
 	@echo ''
 	@echo 'the target that OS, ARCH, and CC name (linux, amd64, gcc unless given):'

@@ -22,6 +22,7 @@ CROSS_windows=$(MINGW_$(ARCH))-
 CROSS=$(CROSS_$(OS))
 M_linux_386=-m32 -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64
 M_linux_amd64=-march=x86-64
+M_macos_arm64=-arch arm64
 SANITIZE_ubsan=-fsanitize=undefined -fno-sanitize-recover=undefined
 SANITIZE_asan=-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
 export ASAN_OPTIONS?=detect_leaks=0
@@ -36,6 +37,7 @@ COMPILE=$(CROSS)$(CC) $(M_$(OS)_$(ARCH)) $(WARN_$(CC)) $(SANITIZE_$(SANITIZE))
 # program the same bytes wherever the tree and SDLDIR lie.
 PKG_CONFIG_linux_386=PKG_CONFIG_LIBDIR=/usr/lib/pkgconfig:/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig pkg-config
 PKG_CONFIG_linux_amd64=pkg-config
+PKG_CONFIG_macos_arm64=pkg-config
 PKG_CONFIG_windows_386=PKG_CONFIG_LIBDIR=$(SDLDIR)/$(MINGW_386)/lib/pkgconfig pkg-config
 PKG_CONFIG_windows_amd64=PKG_CONFIG_LIBDIR=$(SDLDIR)/$(MINGW_amd64)/lib/pkgconfig pkg-config
 PKG_CONFIG=$(PKG_CONFIG_$(OS)_$(ARCH))
@@ -63,6 +65,7 @@ OLDFLAGS=-w -include sys/compat.h
 DEFS_linux=-D_DEFAULT_SOURCE
 NEWFLAGS=-Wall -Wextra -Werror $(DEFS_$(OS))
 LD_linux=-Wl,-rpath,'$$ORIGIN'
+LD_macos=-Wl,-rpath,@loader_path
 LD_windows=-Wl,--no-insert-timestamp
 LD=$(LD_$(OS)) $(LD_$(OS)_$(ARCH))
 

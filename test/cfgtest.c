@@ -19,6 +19,7 @@
 #include "../lib386/lib_sys/adeline.h"
 #include "../lib386/lib_sys/lib_sys.h"
 #include "../sys/dat.h"
+#include "../sys/fns.h"
 
 #undef main	/* compat.h's, which names the game's lbamain */
 #undef exit	/* compat.h's, which names the game's portexit */
@@ -724,6 +725,16 @@ main(int argc, char **argv)
 	pref = argv[1];
 	setdirs(argv[1], &argv[2], 1, &argv[2], 1);
 	defaults();
+	{
+		void *p;
+
+		p = Malloc(1);
+		if (p == NULL || mempointer(memoffset(p)) != p) {
+			fprintf(stderr, "cfgtest: game address round trip failed\n");
+			fails++;
+		}
+		Free(p);
+	}
 
 	str("LBA.CFG", "Language", "English");
 	str("LBA.CFG", "SvgaDriver", "VESA");

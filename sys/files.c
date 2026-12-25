@@ -352,7 +352,19 @@ samepath(const char *a, const char *b)
 #ifdef _WIN32
 	return watcomstricmp(a, b) == 0;
 #else
-	return strcmp(a, b) == 0;
+	if (strcmp(a, b) == 0)
+		return 1;
+#ifdef __APPLE__
+	/* A case-only rename on a case-insensitive APFS volume names one file. */
+	{
+		struct stat sa, sb;
+
+		if (watcomstricmp(a, b) == 0 && stat(a, &sa) == 0 && stat(b, &sb) == 0
+	&& sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino)
+			return 1;
+	}
+#endif
+	return 0;
 #endif
 }
 
@@ -633,6 +645,39 @@ moveover(char *from, char *to)
 	}
 	return -1;
 #else
+	#ifdef __APPLE__
+	/* rename over a case alias keeps the old spelling on case-insensitive APFS. */
+	{
+		char dir[Npath], name[Npath], *slash;
+		DIR *d;
+		struct dirent *entry;
+		int alias;
+
+		strcpy(dir, to);
+		slash = strrchr(dir, '/');
+		if (slash == NULL) {
+			strcpy(name, dir);
+			dir[0] = '.';
+			dir[1] = '\0';
+		} else {
+			strcpy(name, slash + 1);
+			*slash = '\0';
+			if (dir[0] == '\0')
+				strcpy(dir, "/");
+		}
+		alias = 0;
+		if ((d = opendir(dir)) != NULL) {
+			while ((entry = readdir(d)) != NULL)
+				if (watcomstricmp(entry->d_name, name) == 0 && strcmp(entry->d_name, name) != 0) {
+					alias = 1;
+					break;
+				}
+			closedir(d);
+		}
+		if (alias && remove(to) != 0)
+			return -1;
+	}
+	#endif
 	return rename(from, to);
 #endif
 }
@@ -710,8 +755,24 @@ linkend(const char *path, char *out, size_t n)
 {
 #ifndef _WIN32
 	char real[PATH_MAX];
+	int use;
 
-	if (realpath(path, real) != NULL && strlen(real) < n)
+	use = realpath(path, real) != NULL && strlen(real) < n;
+#ifdef __APPLE__
+	if (use) {
+		const char *actual, *wanted;
+		struct stat st;
+
+		actual = strrchr(real, '/');
+		wanted = strrchr(path, '/');
+		actual = actual != NULL ? actual + 1 : real;
+		wanted = wanted != NULL ? wanted + 1 : path;
+		if (strcmp(actual, wanted) != 0 && watcomstricmp(actual, wanted) == 0
+		&& lstat(path, &st) == 0 && !S_ISLNK(st.st_mode))
+			use = 0;
+	}
+#endif
+	if (use)
 		path = real;
 #endif
 	snprintf(out, n, "%s", path);

@@ -1,7 +1,7 @@
 # Using Little Big Adventure 1
 
-This document says how to build LBA1 Legacy for Linux and Windows, and
-the 1994 program for DOS, run it on the game's files and set it up. The
+This document says how to build LBA1 Legacy for Linux, macOS and Windows,
+and the 1994 program for DOS, run it on the game's files and set it up. The
 game's files come from the PC CD-ROM of 1994, or from GOG's or Steam's
 package of the game. `README.md` describes the project, and the scripts
 and the tests named below lie in
@@ -52,6 +52,25 @@ podman run --rm -v "${PWD%/*}:/src" -w "/src/${PWD##*/}" debian:12 \
     sh -c 'apt-get update && apt-get -y install make curl && make sdl'
 make dist
 ```
+
+### macOS (Apple Silicon, experimental)
+
+Install Xcode Command Line Tools and SDL3 with Homebrew:
+
+```
+xcode-select --install
+brew install pkg-config sdl3
+```
+
+Build the native arm64 executable and tests:
+
+```
+make all OS=macos ARCH=arm64 CC=clang
+```
+
+The executable is `build/macos-arm64-clang/lba`. Start it from the game's
+install folder, or pass that folder with `-g`. This target currently uses
+the installed Homebrew SDL3; it does not create a standalone app bundle.
 
 ### Windows
 

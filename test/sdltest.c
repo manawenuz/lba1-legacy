@@ -132,7 +132,11 @@ clockagain(void)
 void
 meminit(void)
 {
+#ifdef __APPLE__
+	SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "cocoa", SDL_HINT_OVERRIDE);
+#else
 	SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE);
+#endif
 	SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE);
 }
 
@@ -733,6 +737,11 @@ sizes(void)
 	char what[64];
 	int w, h;
 
+#ifdef __APPLE__
+	/* Darwin's two-level namespace does not route SDL's dylib calls through these stubs. */
+	puts("sdltest: display-size stubs skipped (Darwin symbol binding)");
+	return;
+#endif
 	for (display = 0; display < nelem(displays); display++) {
 		sdlsize();
 		SDL_GetWindowSize(thewindow(), &w, &h);
