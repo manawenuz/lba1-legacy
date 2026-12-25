@@ -17,7 +17,8 @@ The engine is C and 386 assembly for DOS, built by Watcom C, MASM and
 TASM. The release left out AIL/32, John Miles' sound library.
 
 LBA1 Legacy completes that release, builds it for DOS as Adeline built
-the CD's `LBA.EXE`, and ports it to Linux and Windows. The aim is the
+the CD's `LBA.EXE`, and ports it to Linux and Windows. This fork also
+adds an experimental native macOS build for Apple Silicon. The aim is the
 game as it played in 1994, on today's systems, in code close enough to
 Adeline's to study. We changed the release in five steps:
 
@@ -44,7 +45,8 @@ Adeline's to study. We changed the release in five steps:
 4. We fixed more bugs ourselves: crashes, memory leaks and corruption,
    in both assembly and C. These fixes carry a `FIXED:` comment too.
 5. We ported the game to the SDL3 library, for Linux and Windows,
-   32- and 64-bit. The port's code replaces the modules that drove the
+   32- and 64-bit, and added an experimental native macOS arm64 target.
+   The port's code replaces the modules that drove the
    hardware, held to them by tests, and a clock of its own makes its
    four builds play the same, screen for screen.
 
@@ -123,6 +125,26 @@ It writes its saves and settings into its own folder,
 as they are. On Linux, `lba` and `libSDL3.so.0` from
 `lba1-linux-amd64-gcc.tar.gz` do the same, on Ubuntu 22.04, Debian 12 or
 any system with glibc 2.34 or later.
+
+### macOS (Apple Silicon, experimental)
+
+This fork builds a native arm64 executable with Clang and SDL3. Install
+Xcode Command Line Tools, then Homebrew's SDL3 and pkg-config:
+
+```sh
+xcode-select --install
+brew install pkg-config sdl3
+make all OS=macos ARCH=arm64 CC=clang
+```
+
+Run it with your own LBA1 game files:
+
+```sh
+build/macos-arm64-clang/lba -g /path/to/LBA
+```
+
+The build is not yet packaged as a standalone `.app`. See
+[`USAGE.md`](USAGE.md) for the full setup and configuration guide.
 
 [`USAGE.md`](USAGE.md) says how to build the port, run it on each
 install it knows and set it up.
